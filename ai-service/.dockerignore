@@ -2,6 +2,10 @@
 .env.*
 !.env.example
 node_modules
+__pycache__
+*.py[cod]
+.venv
+.pytest_cache
 coverage
 test
 .git

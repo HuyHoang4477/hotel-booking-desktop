@@ -121,6 +121,6 @@ Bản 0.1.1 đóng gói Noto Sans cho nội dung và Noto Serif cho tiêu đề,
 
 Trang **Trợ lý LuxStay** trong thanh bên (`/desktop/assistant`) hỗ trợ tìm/so sánh phòng, FAQ, công việc lễ tân theo khách sạn được phân công và báo cáo quản trị. Dịch vụ riêng ở [ai-service](ai-service/README.md).
 
-Tạo `ai-service/.env` từ mẫu rồi chạy `npm --prefix ai-service start` trong terminal riêng. Điền key/model để bật hội thoại; biểu mẫu tra cứu vẫn dùng được khi chưa có LLM. Frontend mặc định gọi loopback 8091 từ server. Nếu bật token nội bộ, đặt cùng `AI_SERVICE_TOKEN` trong môi trường frontend/Electron. Backend của service phải trùng backend ứng dụng.
+Tạo `ai-service/.env` từ mẫu rồi chạy `python -m ai_service` tại thư mục `ai-service` trong terminal riêng. Điền key/model để bật hội thoại; biểu mẫu tra cứu vẫn dùng được khi chưa có LLM. Frontend mặc định gọi loopback 8091 từ server. Nếu bật token nội bộ, đặt cùng `AI_SERVICE_TOKEN` trong môi trường frontend/Electron. Backend của service phải trùng backend ứng dụng.
 
 Dùng `npm run build` rồi `npm start` để chạy runtime mới; bộ cài cũ cần đóng gói lại riêng. Dữ liệu riêng được Spring Boot xác thực bằng JWT gốc. AI không tự đặt/hủy/thanh toán. Doanh thu hiện là tổng giá trị booking theo quy tắc backend, chưa phải đối soát thanh toán.

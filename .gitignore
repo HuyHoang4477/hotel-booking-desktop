@@ -10,6 +10,13 @@ frontend/next-env.d.ts
 *.tsbuildinfo
 coverage/
 **/coverage/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.venv/
+**/.venv/
+.pytest_cache/
+**/.pytest_cache/
 
 # Java build output
 target/

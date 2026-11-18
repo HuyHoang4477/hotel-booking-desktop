@@ -14,13 +14,13 @@ Biểu mẫu cho cả năm nhóm dùng được **không cần LLM**. Hội tho�
 
 ## Chạy
 
-Node.js >=22.16, máy hiện tại Node 24. Không có dependency bên ngoài.
+Python >=3.10. Service dùng thư viện chuẩn, không cần cài package.
 
 ```powershell
 cd D:\hotel-booking-desktop\ai-service
 Copy-Item .env.example .env
 # Điền đồng thời LLM_API_KEY và LLM_MODEL để bật hội thoại.
-npm start
+python -m ai_service
 ```
 
 Service mặc định `http://127.0.0.1:8091`, backend `http://localhost:8080`. Backend và desktop cần chạy riêng. Tại thư mục gốc dùng `npm run build`, sau đó `npm start` để chạy giao diện mới; bộ cài .exe cũ chưa tự cập nhật.
@@ -93,15 +93,15 @@ FAQ topic=booking|payment|cancellation|offline|policies. Đây là nội dung c�
 ## Kiểm tra và triển khai
 
 ```powershell
-npm run check
-npm test
+python scripts\check.py
+python -m unittest discover -s test -p "test_*.py" -v
 # tại gốc:
 npm --prefix frontend run typecheck
 npm --prefix frontend run lint
 npm run build
 ```
 
-Test dùng HTTP giả lập cho toàn bộ đường proxy → service → backend và mô hình; bao gồm quyền staff/admin, chống giả vai trò, so sánh, công thức báo cáo, lỗi/timeout. Không gọi AI trả phí hay ghi backend thật. Gateway test dùng strip-types của Node (bật trong script), cần giữ thư mục frontend của repository.
+Test Python dùng HTTP giả lập cho API service, backend, quyền staff/admin, tìm/so sánh phòng, báo cáo, xác thực dữ liệu và cấu hình. Không gọi AI trả phí hay ghi backend thật.
 
 Cần kiểm thử tiếp với tài khoản/backend thật và provider đã chọn; mock không thay nghiệm thu production.
 
@@ -109,8 +109,8 @@ Mặc định bind loopback; ngoài loopback bắt buộc AI_SERVICE_TOKEN >=32 
 
 Giới hạn 30 request/phút/IP, 8 đồng thời/process. Qua proxy nhiều người dùng chung IP, cần quota theo tài khoản khi triển khai công khai. Timeout LLM 20s, backend 10s/lần; proxy chờ tối đa 60s.
 
-Dockerfile chạy user node và không copy .env. Cần token nội bộ và backend HTTPS truy cập được từ container. Dịch vụ AI triển khai riêng như backend, không đóng gói vào Electron.
+Dockerfile chạy user không đặc quyền và không copy .env. Cần token nội bộ và backend HTTPS truy cập được từ container. Dịch vụ AI triển khai riêng như backend, không đóng gói vào Electron.
 
 ### Kiểm tra runtime desktop với dữ liệu giả lập
 
-Sau khi build, chạy từ gốc: node ai-service/scripts/desktop-smoke.js. Thêm --preview để mở máy chủ xem giao diện trong 10 phút. Kịch bản kiểm tra route Next.js thực cho tìm/so sánh/FAQ, staff/admin, sai quyền, thiếu phiên và chat chưa cấu hình. Backend, tài khoản và báo cáo đều là dữ liệu kiểm thử cục bộ; không gọi AI trả phí.
+Sau khi build, chạy từ gốc: `python ai-service\scripts\desktop-smoke.py`. Thêm `--preview` để mở máy chủ xem giao diện trong 10 phút. Kịch bản kiểm tra route Next.js thực cho tìm/so sánh/FAQ, staff/admin, sai quyền, thiếu phiên và chat chưa cấu hình. Backend, tài khoản và báo cáo đều là dữ liệu kiểm thử cục bộ; không gọi AI trả phí. Node.js vẫn cần thiết cho frontend Next.js; AI service chạy độc lập bằng Python.
