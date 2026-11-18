@@ -1,0 +1,958 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LuxStay AI Service",
+    "version": "0.2.0",
+    "description": "Five LuxStay assistant capabilities, with backend-verified user sessions for private operations. No booking/payment writes."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8091"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness and configuration only; does not probe backend/provider",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service running"
+          }
+        }
+      }
+    },
+    "/v1/chat": {
+      "post": {
+        "summary": "Understand Vietnamese request using configured LLM",
+        "security": [
+          {},
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "context": {
+                    "$ref": "#/components/schemas/Context"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grounded result or clarification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Missing/incorrect service token"
+          },
+          "403": {
+            "description": "Browser Origin forbidden"
+          },
+          "409": {
+            "description": "Backend URL mismatch"
+          },
+          "413": {
+            "description": "Body exceeds 16 KiB"
+          },
+          "415": {
+            "description": "JSON required"
+          },
+          "429": {
+            "description": "30 requests/minute per peer"
+          },
+          "502": {
+            "description": "Invalid/unavailable upstream"
+          },
+          "503": {
+            "description": "LLM unconfigured, upstream rate limited or concurrency limit"
+          },
+          "504": {
+            "description": "Upstream timeout"
+          }
+        }
+      }
+    },
+    "/v1/search": {
+      "post": {
+        "summary": "Search live backend without an LLM",
+        "security": [
+          {},
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "filters"
+                ],
+                "properties": {
+                  "filters": {
+                    "$ref": "#/components/schemas/Filters"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grounded result or clarification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Missing/incorrect service token"
+          },
+          "403": {
+            "description": "Browser Origin forbidden"
+          },
+          "409": {
+            "description": "Backend URL mismatch"
+          },
+          "413": {
+            "description": "Body exceeds 16 KiB"
+          },
+          "415": {
+            "description": "JSON required"
+          },
+          "429": {
+            "description": "30 requests/minute per peer"
+          },
+          "502": {
+            "description": "Invalid/unavailable upstream"
+          },
+          "503": {
+            "description": "LLM unconfigured, upstream rate limited or concurrency limit"
+          },
+          "504": {
+            "description": "Upstream timeout"
+          }
+        }
+      }
+    },
+    "/v1/faq": {
+      "post": {
+        "summary": "Read curated FAQ without an LLM",
+        "security": [
+          {},
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "topic"
+                ],
+                "properties": {
+                  "topic": {
+                    "enum": [
+                      "booking",
+                      "payment",
+                      "cancellation",
+                      "offline",
+                      "policies"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "FAQ answer, sources and requestId"
+          },
+          "400": {
+            "description": "Unknown topic/invalid body"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Browser Origin forbidden"
+          },
+          "409": {
+            "description": "Backend URL mismatch"
+          },
+          "413": {
+            "description": "Body too large"
+          },
+          "415": {
+            "description": "JSON required"
+          },
+          "429": {
+            "description": "Rate limit"
+          }
+        }
+      }
+    },
+    "/v1/compare": {
+      "post": {
+        "summary": "Compare 2–3 selected rooms using live data",
+        "security": [
+          {},
+          {
+            "serviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "roomTypeIds": {
+                    "type": "array",
+                    "maxItems": 3,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "preference": {
+                    "enum": [
+                      "price",
+                      "capacity"
+                    ],
+                    "default": "price"
+                  },
+                  "filters": {
+                    "$ref": "#/components/schemas/Filters"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grounded result or clarification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Missing/incorrect service token"
+          },
+          "403": {
+            "description": "Origin/role/hotel scope denied"
+          },
+          "409": {
+            "description": "Backend mismatch"
+          },
+          "413": {
+            "description": "Body exceeds 16 KiB"
+          },
+          "415": {
+            "description": "JSON required"
+          },
+          "429": {
+            "description": "30 requests/minute per peer"
+          },
+          "502": {
+            "description": "Invalid/unavailable upstream"
+          },
+          "503": {
+            "description": "LLM unconfigured, upstream rate limited or concurrency limit"
+          },
+          "504": {
+            "description": "Upstream timeout"
+          }
+        }
+      }
+    },
+    "/v1/staff": {
+      "post": {
+        "summary": "Read verified, hotel-scoped reception work",
+        "security": [
+          {
+            "hotelSession": []
+          },
+          {
+            "serviceToken": [],
+            "hotelSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Staff"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grounded result or clarification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Missing/incorrect service token"
+          },
+          "403": {
+            "description": "Origin/role/hotel scope denied"
+          },
+          "409": {
+            "description": "Backend mismatch"
+          },
+          "413": {
+            "description": "Body exceeds 16 KiB"
+          },
+          "415": {
+            "description": "JSON required"
+          },
+          "429": {
+            "description": "30 requests/minute per peer"
+          },
+          "502": {
+            "description": "Invalid/unavailable upstream"
+          },
+          "503": {
+            "description": "LLM unconfigured, upstream rate limited or concurrency limit"
+          },
+          "504": {
+            "description": "Upstream timeout"
+          }
+        }
+      }
+    },
+    "/v1/reports": {
+      "post": {
+        "summary": "Read admin occupancy comparison or system summary",
+        "security": [
+          {
+            "hotelSession": []
+          },
+          {
+            "serviceToken": [],
+            "hotelSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Report"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grounded result or clarification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Missing/incorrect service token"
+          },
+          "403": {
+            "description": "Origin/role/hotel scope denied"
+          },
+          "409": {
+            "description": "Backend mismatch"
+          },
+          "413": {
+            "description": "Body exceeds 16 KiB"
+          },
+          "415": {
+            "description": "JSON required"
+          },
+          "429": {
+            "description": "30 requests/minute per peer"
+          },
+          "502": {
+            "description": "Invalid/unavailable upstream"
+          },
+          "503": {
+            "description": "LLM unconfigured, upstream rate limited or concurrency limit"
+          },
+          "504": {
+            "description": "Upstream timeout"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "serviceToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "AI_SERVICE_TOKEN; not a hotel user JWT."
+      },
+      "hotelSession": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-hotel-access-token",
+        "description": "Backend JWT from HttpOnly session; never sent to model."
+      }
+    },
+    "schemas": {
+      "Filters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120,
+            "description": "Words matched against hotel name/address, ignoring Vietnamese accents."
+          },
+          "hotelId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "checkIn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "checkOut": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "guests": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 30,
+            "description": "Guests per room, matching existing backend semantics."
+          },
+          "rooms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 10,
+            "default": 1
+          },
+          "maxPricePerNight": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "VND per room per night."
+          },
+          "maxTotalPrice": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "VND for all requested rooms and nights."
+          }
+        }
+      },
+      "Source": {
+        "type": "object",
+        "required": [
+          "title",
+          "path"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "Room": {
+        "type": "object",
+        "required": [
+          "hotelId",
+          "roomTypeId",
+          "pricePerNight",
+          "totalForRequestedRooms",
+          "bookingPath"
+        ],
+        "properties": {
+          "hotelId": {
+            "type": "integer"
+          },
+          "hotelName": {
+            "type": "string"
+          },
+          "roomTypeId": {
+            "type": "integer"
+          },
+          "roomTypeName": {
+            "type": "string"
+          },
+          "pricePerNight": {
+            "type": "integer"
+          },
+          "totalPrice": {
+            "type": "integer",
+            "description": "Existing backend total for one room."
+          },
+          "totalPricePerRoom": {
+            "type": "integer"
+          },
+          "totalForRequestedRooms": {
+            "type": "integer"
+          },
+          "requestedRooms": {
+            "type": "integer"
+          },
+          "guestsPerRoom": {
+            "type": "integer"
+          },
+          "nights": {
+            "type": "integer"
+          },
+          "availableRooms": {
+            "type": "integer"
+          },
+          "standardOccupancy": {
+            "type": "integer"
+          },
+          "maxOccupancy": {
+            "type": "integer"
+          },
+          "currency": {
+            "const": "VND"
+          },
+          "bookingPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Relative path for existing single-room booking UI; null when rooms > 1."
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantResponse": {
+        "type": "object",
+        "required": [
+          "kind",
+          "answer",
+          "state",
+          "rooms",
+          "sources",
+          "requestId"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "clarification",
+              "results",
+              "no_results",
+              "faq",
+              "unsupported",
+              "comparison",
+              "staff",
+              "report"
+            ]
+          },
+          "answer": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/Context"
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            },
+            "maxItems": 3
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unsupported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "totalMatches": {
+            "type": "integer"
+          },
+          "retrievedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "table": {
+            "type": "object",
+            "properties": {
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "comparison": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error",
+          "requestId"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
+      "Comparison": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "roomTypeIds": {
+            "type": "array",
+            "maxItems": 3,
+            "uniqueItems": true,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "preference": {
+            "enum": [
+              "price",
+              "capacity"
+            ],
+            "default": "price"
+          }
+        }
+      },
+      "Staff": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hotelId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "task": {
+            "enum": [
+              "summary",
+              "arrivals",
+              "departures",
+              "inhouse",
+              "pending"
+            ],
+            "default": "summary"
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hotelId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "metric": {
+            "enum": [
+              "occupancy",
+              "revenue",
+              "overview"
+            ]
+          },
+          "period": {
+            "enum": [
+              "today",
+              "this_month"
+            ]
+          },
+          "groupBy": {
+            "enum": [
+              "MONTH",
+              "QUARTER",
+              "YEAR"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "Historical dates allowed. Inclusive boundaries, 2–366 dates."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "Historical dates allowed. Inclusive boundaries, 2–366 dates."
+          },
+          "compareFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "Historical dates allowed. Inclusive boundaries, 2–366 dates."
+          },
+          "compareTo": {
+            "type": "string",
+            "format": "date",
+            "description": "Historical dates allowed. Inclusive boundaries, 2–366 dates."
+          }
+        }
+      },
+      "Context": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120,
+            "description": "Words matched against hotel name/address, ignoring Vietnamese accents."
+          },
+          "hotelId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "checkIn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "checkOut": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "guests": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 30,
+            "description": "Guests per room, matching existing backend semantics."
+          },
+          "rooms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 10,
+            "default": 1
+          },
+          "maxPricePerNight": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "VND per room per night."
+          },
+          "maxTotalPrice": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "VND for all requested rooms and nights."
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/Comparison"
+          },
+          "staff": {
+            "$ref": "#/components/schemas/Staff"
+          },
+          "report": {
+            "$ref": "#/components/schemas/Report"
+          },
+          "choices": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "roomTypeId",
+                "name",
+                "hotelName"
+              ],
+              "properties": {
+                "roomTypeId": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "hotelName": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

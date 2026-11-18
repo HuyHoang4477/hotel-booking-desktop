@@ -1,0 +1,52 @@
+# Node and desktop build output
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+runtime/
+release/
+verification/
+frontend/next-env.d.ts
+*.tsbuildinfo
+coverage/
+**/coverage/
+
+# Java build output
+target/
+**/target/
+*.class
+*.jar
+*.war
+!**/.mvn/wrapper/maven-wrapper.jar
+
+# Local environment and credentials
+.env
+.env.*
+*.env
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Logs and local overrides
+*.log
+logs/
+**/logs/
+*.tmp
+*.temp
+**/docker-compose.override.yml
+
+# Editor and OS files
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db
+Desktop.ini

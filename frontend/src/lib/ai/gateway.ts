@@ -1,0 +1,81 @@
+// Standard Web API implementation, shared by Next.js and HTTP contract tests.
+export interface AiGatewayOptions {
+  accessToken: string | null;
+  backendUrl: string;
+  serviceUrl: string;
+  serviceToken?: string;
+  fetchImpl?: typeof fetch;
+}
+const ACTIONS = ["chat", "search", "compare", "staff", "reports", "faq", "status"];
+function json(value: unknown, status = 200, headers: Record<string, string> = {}) {
+  return Response.json(value, { status, headers: { "Cache-Control": "no-store", ...headers } });
+}
+function serviceBase(value: string) {
+  const url = new URL(value);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !(url.protocol === "http:" && local)) ||
+      url.username || url.password || url.search || url.hash || url.pathname !== "/") throw new Error("Invalid service URL");
+  return url.origin;
+}
+async function limitedText(stream: ReadableStream<Uint8Array> | null, limit: number) {
+  if (!stream) return "";
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let length = 0;
+  let result = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return result + decoder.decode();
+      length += value.byteLength;
+      if (length > limit) { await reader.cancel(); throw new RangeError("Body limit"); }
+      result += decoder.decode(value, { stream: true });
+    }
+  } finally { reader.releaseLock(); }
+}
+export async function proxyAiRequest(request: Request, action: string, options: AiGatewayOptions): Promise<Response> {
+  if (!ACTIONS.includes(action)) return json({ message: "Không tìm thấy chức năng trợ lý." }, 404);
+  if ((action === "status" && request.method !== "GET") || (action !== "status" && request.method !== "POST")) {
+    return json({ message: "Phương thức không hợp lệ." }, 405);
+  }
+  if (request.method === "POST" && request.headers.get("origin") !== new URL(request.url).origin) {
+    return json({ message: "Origin không hợp lệ." }, 403);
+  }
+  if (request.method === "POST" && (request.headers.get("content-type") || "").split(";")[0].trim() !== "application/json") {
+    return json({ message: "Yêu cầu phải là JSON." }, 415);
+  }
+  try {
+    const headers = new Headers({ Accept: "application/json", "x-hotel-backend-url": options.backendUrl.replace(/\/$/, "") });
+    if (options.serviceToken) headers.set("Authorization", "Bearer " + options.serviceToken);
+    if (options.accessToken && action !== "status") headers.set("x-hotel-access-token", options.accessToken);
+    let body: string | undefined;
+    if (request.method === "POST") {
+      body = await limitedText(request.body, 16384);
+      try { JSON.parse(body); } catch { return json({ message: "JSON không hợp lệ." }, 400); }
+      headers.set("Content-Type", "application/json");
+    }
+    const upstream = await (options.fetchImpl ?? fetch)(
+      serviceBase(options.serviceUrl) + (action === "status" ? "/health" : "/v1/" + action), {
+        method: request.method, headers, body, cache: "no-store", redirect: "error",
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(60000)]),
+      });
+    const raw = await limitedText(upstream.body, 262144);
+    let payload;
+    try { payload = JSON.parse(raw); } catch { return json({ message: "Phản hồi từ trợ lý không hợp lệ." }, 502); }
+    if (!upstream.ok) {
+      const code = typeof payload?.error?.code === "string" ? payload.error.code : "AI_UNAVAILABLE";
+      const status = upstream.status === 401 && !["SESSION_EXPIRED", "AUTH_REQUIRED"].includes(code) ? 502 : upstream.status;
+      const safeMessage = code === "AI_NOT_CONFIGURED" ? "Hội thoại AI chưa được bật. Bạn có thể dùng biểu mẫu tìm, so sánh phòng hoặc đọc hướng dẫn." :
+        code === "BACKEND_MISMATCH" ? "Trợ lý và ứng dụng đang kết nối hai máy chủ khác nhau. Vui lòng nhờ quản trị viên kiểm tra cấu hình kết nối." :
+        code === "UNAUTHORIZED" ? "Kết nối nội bộ tới trợ lý chưa được cấu hình đúng." :
+        typeof payload?.error?.message === "string" ? payload.error.message : "Trợ lý chưa sẵn sàng. Vui lòng thử lại.";
+      const retryAfter = upstream.headers.get("retry-after");
+      return json({ message: safeMessage, code, requestId: payload.requestId }, status,
+        retryAfter && /^\d{1,5}$/.test(retryAfter) ? { "Retry-After": retryAfter } : {});
+    }
+    return json(payload);
+  } catch (error) {
+    if (error instanceof RangeError) return json({ message: "Nội dung vượt giới hạn xử lý." }, 413);
+    return json({ message: "Chưa kết nối được dịch vụ trợ lý. Vui lòng kiểm tra dịch vụ và thử lại." }, 502);
+  }
+}

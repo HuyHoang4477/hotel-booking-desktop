@@ -1,0 +1,76 @@
+{
+  "name": "hotel-booking-desktop",
+  "version": "0.1.1",
+  "private": true,
+  "description": "LuxStay Desktop - ứng dụng đặt phòng và vận hành khách sạn",
+  "author": "Hotel Booking",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "install:frontend": "npm --prefix frontend install",
+    "dev": "node scripts/launch.cjs --dev",
+    "start": "node scripts/launch.cjs",
+    "build:frontend": "node scripts/sync-fonts.cjs && npm --prefix frontend run build && node scripts/prepare.cjs",
+    "build": "npm run build:frontend",
+    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/policy.cjs && npm --prefix frontend run typecheck",
+    "test": "node --test tests/*.test.cjs",
+    "pack": "npm run build && electron-builder --win --dir --publish never",
+    "dist": "npm run build && electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.3.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "vn.luxstay.desktop",
+    "productName": "LuxStay Desktop",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "assets/**/*",
+      "package.json",
+      "desktop.config.json"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "frontend",
+        "filter": [
+          "**/*",
+          "!**/.env*",
+          "!**/*.map"
+        ]
+      },
+      {
+        "filter": [
+          "**/*",
+          "!**/.env*",
+          "!**/*.map"
+        ],
+        "to": "frontend/node_modules",
+        "from": "runtime/node_modules"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "LuxStay-Desktop-Setup-${version}.${ext}"
+    },
+    "afterPack": "scripts/after-pack.cjs"
+  }
+}
