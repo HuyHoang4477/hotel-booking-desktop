@@ -1,5 +1,6 @@
 package com.hotel.booking.notification;
 
+import com.hotel.booking.common.exception.EmailDeliveryException;
 import com.hotel.booking.config.OtpProperties;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -9,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -17,9 +17,7 @@ import org.thymeleaf.context.Context;
 /**
  * Gui email qua Gmail SMTP - muc 13.2 tai lieu thiet ke.
  *
- * sendOtpEmail() la @Async fire-and-forget (khong ai theo doi ket qua, chi
- * can khong lam cham request dang ky). Cac method con lai la DONG BO va
- * NEM LOI khi that bai, de NotificationService (goi cac method nay ben
+ * sendOtpEmail() va cac method con lai deu DONG BO va NEM LOI khi that bai, de NotificationService (goi cac method nay ben
  * trong method @Async cua chinh no) biet chinh xac de ghi NotificationLog
  * la SENT hay FAILED - xem NotificationService.
  */
@@ -38,24 +36,34 @@ public class EmailService {
         this.otpProperties = otpProperties;
     }
 
-    @Async("mailExecutor")
+    /**
+     * Gui OTP DONG BO: neu khong gui duoc thi nem {@link EmailDeliveryException}
+     * de nguoi dung biet that su, thay vi tin rang email da duoc gui.
+     */
     public void sendOtpEmail(String toEmail, String fullName, String otpCode) {
+        sendOtp(toEmail, fullName, otpCode, "otp-email", "[Hotel Booking] Ma xac thuc tai khoan cua ban");
+    }
+
+    /** Gui OTP dat lai mat khau (dong bo, nem EmailDeliveryException khi that bai). */
+    public void sendPasswordResetEmail(String toEmail, String fullName, String otpCode) {
+        sendOtp(toEmail, fullName, otpCode, "password-reset-email", "[Hotel Booking] Ma dat lai mat khau");
+    }
+
+    private void sendOtp(String toEmail, String fullName, String otpCode, String template, String subject) {
         try {
             Context context = new Context();
             context.setVariable("fullName", fullName);
             context.setVariable("otpCode", otpCode);
             context.setVariable("ttlMinutes", otpProperties.getTtlSeconds() / 60);
 
-            String html = templateEngine.process("otp-email", context);
-            send(toEmail, "[Hotel Booking] Ma xac thuc tai khoan cua ban", html);
+            send(toEmail, subject, templateEngine.process(template, context));
         } catch (Exception e) {
-            // Fire-and-forget: khong ai cho ket qua nen chi log, khong ném tiep.
-            log.error("Gui email OTP that bai toi {}: {}", toEmail, e.getMessage(), e);
+            log.warn("Gui email OTP bang template that bai toi {}: {}", toEmail, e.getMessage());
             try {
-                String fallbackHtml = buildOtpFallbackHtml(fullName, otpCode);
-                send(toEmail, "[Hotel Booking] Ma xac thuc tai khoan cua ban", fallbackHtml);
-            } catch (MessagingException fallbackException) {
-                log.error("Gui email OTP fallback that bai toi {}: {}", toEmail, fallbackException.getMessage(), fallbackException);
+                send(toEmail, subject, buildOtpFallbackHtml(fullName, otpCode));
+            } catch (Exception fallbackException) {
+                log.error("Gui email OTP that bai toi {}: {}", toEmail, fallbackException.getMessage(), fallbackException);
+                throw new EmailDeliveryException(fallbackException);
             }
         }
     }

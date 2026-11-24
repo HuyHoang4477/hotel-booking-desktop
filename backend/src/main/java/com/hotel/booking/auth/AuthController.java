@@ -1,7 +1,9 @@
 package com.hotel.booking.auth;
 
 import com.hotel.booking.auth.dto.AuthResponse;
+import com.hotel.booking.auth.dto.ForgotPasswordRequest;
 import com.hotel.booking.auth.dto.LoginRequest;
+import com.hotel.booking.auth.dto.ResetPasswordRequest;
 import com.hotel.booking.auth.dto.MessageResponse;
 import com.hotel.booking.auth.dto.OtpSendRequest;
 import com.hotel.booking.auth.dto.OtpVerifyRequest;
@@ -53,6 +55,18 @@ public class AuthController {
     public ResponseEntity<MessageResponse> verifyOtp(@Valid @RequestBody OtpVerifyRequest request) {
         authService.verifyRegistrationOtp(request.getEmail(), request.getOtpCode());
         return ResponseEntity.ok(new MessageResponse("Xac thuc tai khoan thanh cong, ban co the dang nhap"));
+    }
+
+    @PostMapping("/password/forgot")
+    public ResponseEntity<MessageResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.forgotPassword(request.getEmail());
+        return ResponseEntity.ok(new MessageResponse("Neu email ton tai, ma OTP dat lai mat khau da duoc gui"));
+    }
+
+    @PostMapping("/password/reset")
+    public ResponseEntity<MessageResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request.getEmail(), request.getOtpCode(), request.getNewPassword());
+        return ResponseEntity.ok(new MessageResponse("Dat lai mat khau thanh cong, ban co the dang nhap"));
     }
 
     @PostMapping("/login")

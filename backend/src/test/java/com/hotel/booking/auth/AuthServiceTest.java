@@ -15,6 +15,7 @@ import com.hotel.booking.auth.dto.RegisterRequest;
 import com.hotel.booking.common.exception.AccountLockedException;
 import com.hotel.booking.common.exception.AccountNotVerifiedException;
 import com.hotel.booking.common.exception.EmailAlreadyExistsException;
+import com.hotel.booking.common.exception.EmailDeliveryException;
 import com.hotel.booking.common.exception.InvalidCredentialsException;
 import com.hotel.booking.notification.EmailService;
 import com.hotel.booking.otp.OtpPurpose;
@@ -451,6 +452,145 @@ class AuthServiceTest {
             // KHONG gui OTP cho user da active
             verify(otpService, never()).generate(anyString(), anyString());
             verify(emailService, never()).sendOtpEmail(anyString(), anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("Gui email OTP that bai -> nem EmailDeliveryException va huy OTP")
+        void guiLaiOtp_EmailThatBai_BaoLoiVaHuyOtp() {
+            User user = User.builder()
+                    .fullName("Resend User")
+                    .email("fail@gmail.com")
+                    .passwordHash("hash")
+                    .status(UserStatus.UNVERIFIED)
+                    .role(guestRole)
+                    .build();
+            user.setId(401L);
+
+            when(userRepository.findByEmail("fail@gmail.com")).thenReturn(Optional.of(user));
+            when(otpService.generate(OtpPurpose.REGISTER, "fail@gmail.com")).thenReturn("111222");
+            org.mockito.Mockito.doThrow(new EmailDeliveryException(new RuntimeException("smtp down")))
+                    .when(emailService).sendOtpEmail("fail@gmail.com", "Resend User", "111222");
+
+            assertThatThrownBy(() -> authService.resendOtp("fail@gmail.com"))
+                    .isInstanceOf(EmailDeliveryException.class);
+
+            verify(otpService).invalidate(OtpPurpose.REGISTER, "fail@gmail.com");
+        }
+
+        @Test
+        @DisplayName("Dang ky nhung gui email that bai -> nem loi, huy OTP")
+        void dangKy_EmailThatBai_BaoLoi() {
+            RegisterRequest request = new RegisterRequest();
+            request.setFullName("New User");
+            request.setEmail("newfail@gmail.com");
+            request.setPassword("MatKhau123");
+
+            when(userRepository.findByEmail("newfail@gmail.com")).thenReturn(Optional.empty());
+            when(roleRepository.findByName(RoleName.ROLE_GUEST)).thenReturn(Optional.of(guestRole));
+            when(passwordEncoder.encode("MatKhau123")).thenReturn("hash");
+            when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+            when(otpService.generate(OtpPurpose.REGISTER, "newfail@gmail.com")).thenReturn("333444");
+            org.mockito.Mockito.doThrow(new EmailDeliveryException(new RuntimeException("smtp down")))
+                    .when(emailService).sendOtpEmail("newfail@gmail.com", "New User", "333444");
+
+            assertThatThrownBy(() -> authService.register(request))
+                    .isInstanceOf(EmailDeliveryException.class);
+
+            verify(otpService).invalidate(OtpPurpose.REGISTER, "newfail@gmail.com");
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //   NHOM TEST: QUEN / DAT LAI MAT KHAU
+    // ═══════════════════════════════════════════════════════════
+    @Nested
+    @DisplayName("forgotPassword() / resetPassword()")
+    class PasswordResetTests {
+
+        private User activeUser() {
+            User user = User.builder()
+                    .fullName("Reset User")
+                    .email("reset@gmail.com")
+                    .passwordHash("oldhash")
+                    .status(UserStatus.ACTIVE)
+                    .role(guestRole)
+                    .build();
+            user.setId(700L);
+            return user;
+        }
+
+        @Test
+        @DisplayName("Tai khoan ACTIVE -> gui OTP dat lai mat khau")
+        void quenMatKhau_GuiOtp() {
+            when(userRepository.findByEmail("reset@gmail.com")).thenReturn(Optional.of(activeUser()));
+            when(otpService.generate(OtpPurpose.RESET_PASSWORD, "reset@gmail.com")).thenReturn("246810");
+
+            authService.forgotPassword("  Reset@Gmail.com ");
+
+            verify(emailService).sendPasswordResetEmail("reset@gmail.com", "Reset User", "246810");
+        }
+
+        @Test
+        @DisplayName("Email khong ton tai -> khong gui, khong bao loi")
+        void quenMatKhau_EmailKhongTonTai() {
+            when(userRepository.findByEmail("none@gmail.com")).thenReturn(Optional.empty());
+
+            authService.forgotPassword("none@gmail.com");
+
+            verify(otpService, never()).generate(anyString(), anyString());
+            verify(emailService, never()).sendPasswordResetEmail(anyString(), anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("Tai khoan UNVERIFIED -> khong gui OTP dat lai")
+        void quenMatKhau_ChuaXacThuc() {
+            User user = activeUser();
+            user.setStatus(UserStatus.UNVERIFIED);
+            when(userRepository.findByEmail("reset@gmail.com")).thenReturn(Optional.of(user));
+
+            authService.forgotPassword("reset@gmail.com");
+
+            verify(emailService, never()).sendPasswordResetEmail(anyString(), anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("Gui email that bai -> nem EmailDeliveryException va huy OTP")
+        void quenMatKhau_EmailThatBai() {
+            when(userRepository.findByEmail("reset@gmail.com")).thenReturn(Optional.of(activeUser()));
+            when(otpService.generate(OtpPurpose.RESET_PASSWORD, "reset@gmail.com")).thenReturn("246810");
+            org.mockito.Mockito.doThrow(new EmailDeliveryException(new RuntimeException("smtp down")))
+                    .when(emailService).sendPasswordResetEmail("reset@gmail.com", "Reset User", "246810");
+
+            assertThatThrownBy(() -> authService.forgotPassword("reset@gmail.com"))
+                    .isInstanceOf(EmailDeliveryException.class);
+
+            verify(otpService).invalidate(OtpPurpose.RESET_PASSWORD, "reset@gmail.com");
+        }
+
+        @Test
+        @DisplayName("OTP dung -> doi mat khau")
+        void datLaiMatKhau_Thanhcong() {
+            User user = activeUser();
+            when(userRepository.findByEmail("reset@gmail.com")).thenReturn(Optional.of(user));
+            when(passwordEncoder.encode("MatKhauMoi123")).thenReturn("newhash");
+
+            authService.resetPassword("reset@gmail.com", "246810", "MatKhauMoi123");
+
+            verify(otpService).verify(OtpPurpose.RESET_PASSWORD, "reset@gmail.com", "246810");
+            assertThat(user.getPasswordHash()).isEqualTo("newhash");
+            verify(userRepository).save(user);
+        }
+
+        @Test
+        @DisplayName("OTP sai -> khong doi mat khau")
+        void datLaiMatKhau_OtpSai() {
+            org.mockito.Mockito.doThrow(new com.hotel.booking.common.exception.InvalidOtpException(4))
+                    .when(otpService).verify(OtpPurpose.RESET_PASSWORD, "reset@gmail.com", "000000");
+
+            assertThatThrownBy(() -> authService.resetPassword("reset@gmail.com", "000000", "MatKhauMoi123"))
+                    .isInstanceOf(com.hotel.booking.common.exception.InvalidOtpException.class);
+
+            verify(userRepository, never()).save(any());
         }
     }
 }

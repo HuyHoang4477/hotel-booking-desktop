@@ -90,6 +90,12 @@ public class OtpService {
         throw new InvalidOtpException(otpProperties.getMaxAttempts() - attempts);
     }
 
+    /** Huy OTP va cooldown (dung khi gui email that bai de nguoi dung duoc thu lai ngay). */
+    public void invalidate(String purpose, String email) {
+        redisTemplate.delete(otpKey(purpose, email));
+        redisTemplate.delete(cooldownKey(purpose, email));
+    }
+
     private String otpKey(String purpose, String email) {
         return OTP_KEY_PREFIX + purpose + ":" + email;
     }

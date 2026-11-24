@@ -46,6 +46,12 @@ export const authApi = {
     verifyOtp: (data: OtpVerifyRequest) =>
         apiFetch<MessageResponse>("/api/auth/otp/verify", { method: "POST", body: data }),
 
+    forgotPassword: (email: string) =>
+        apiFetch<MessageResponse>("/api/auth/password/forgot", { method: "POST", body: { email } }),
+
+    resetPassword: (data: { email: string; otpCode: string; newPassword: string }) =>
+        apiFetch<MessageResponse>("/api/auth/password/reset", { method: "POST", body: data }),
+
     login: (data: LoginRequest) =>
         apiFetch<AuthResponse>("/api/auth/login", { method: "POST", body: data }),
 

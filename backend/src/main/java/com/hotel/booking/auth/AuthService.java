@@ -6,6 +6,7 @@ import com.hotel.booking.auth.dto.RegisterRequest;
 import com.hotel.booking.common.exception.AccountLockedException;
 import com.hotel.booking.common.exception.AccountNotVerifiedException;
 import com.hotel.booking.common.exception.EmailAlreadyExistsException;
+import com.hotel.booking.common.exception.EmailDeliveryException;
 import com.hotel.booking.common.exception.InvalidCredentialsException;
 import com.hotel.booking.common.exception.InvalidTokenException;
 import com.hotel.booking.notification.EmailService;
@@ -84,7 +85,13 @@ public class AuthService {
 
     private void sendRegistrationOtp(User user) {
         String code = otpService.generate(OtpPurpose.REGISTER, user.getEmail());
-        emailService.sendOtpEmail(user.getEmail(), user.getFullName(), code);
+        try {
+            emailService.sendOtpEmail(user.getEmail(), user.getFullName(), code);
+        } catch (EmailDeliveryException e) {
+            // Khong giu OTP/cooldown cho email chua he gui duoc, de nguoi dung thu lai ngay
+            otpService.invalidate(OtpPurpose.REGISTER, user.getEmail());
+            throw e;
+        }
     }
 
     @Transactional
@@ -95,6 +102,38 @@ public class AuthService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(InvalidCredentialsException::new);
         user.setStatus(UserStatus.ACTIVE);
+        userRepository.save(user);
+    }
+
+    /**
+     * Quen mat khau: chi gui OTP cho tai khoan ACTIVE. Email khong ton tai / chua xac thuc
+     * van tra thanh cong (khong lo thong tin tai khoan). Loi gui email van bao that (503).
+     */
+    public void forgotPassword(String rawEmail) {
+        String email = rawEmail.trim().toLowerCase();
+        User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null || user.getStatus() != UserStatus.ACTIVE) {
+            return;
+        }
+        String code = otpService.generate(OtpPurpose.RESET_PASSWORD, email);
+        try {
+            emailService.sendPasswordResetEmail(email, user.getFullName(), code);
+        } catch (EmailDeliveryException e) {
+            otpService.invalidate(OtpPurpose.RESET_PASSWORD, email);
+            throw e;
+        }
+    }
+
+    @Transactional
+    public void resetPassword(String rawEmail, String otpCode, String newPassword) {
+        String email = rawEmail.trim().toLowerCase();
+        otpService.verify(OtpPurpose.RESET_PASSWORD, email, otpCode); // throw neu sai/het han
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(InvalidCredentialsException::new);
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new InvalidCredentialsException();
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
     }
 
