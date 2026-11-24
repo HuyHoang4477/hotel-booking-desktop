@@ -71,7 +71,8 @@ public class JwtTokenProvider {
             return new JwtPrincipal(
                     claims.get(CLAIM_USER_ID, Long.class),
                     claims.getSubject(),
-                    claims.get(CLAIM_ROLE, String.class)
+                    claims.get(CLAIM_ROLE, String.class),
+                    claims.getIssuedAt() == null ? null : claims.getIssuedAt().toInstant()
             );
         } catch (ExpiredJwtException e) {
             throw new InvalidTokenException("Token da het han");
@@ -80,7 +81,9 @@ public class JwtTokenProvider {
         }
     }
 
-    public record JwtPrincipal(Long userId, String email, String role){
-
+    public record JwtPrincipal(Long userId, String email, String role, Instant issuedAt){
+        public JwtPrincipal(Long userId, String email, String role) {
+            this(userId, email, role, null);
+        }
     }
 }

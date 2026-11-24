@@ -35,7 +35,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try{
                 var principal = jwtTokenProvider.parseAndValidate(token, "ACCESS");
                 UserDetails userDetails = userDetailsService.loadUserByUsername(principal.email());
-                if (!userDetails.isEnabled() || !userDetails.isAccountNonLocked()) {
+                boolean revoked = userDetails instanceof CustomUserPrincipal cup
+                        && cup.getUser().isTokenRevoked(principal.issuedAt());
+                if (revoked || !userDetails.isEnabled() || !userDetails.isAccountNonLocked()) {
                     SecurityContextHolder.clearContext();
                     filterChain.doFilter(request, response);
                     return;

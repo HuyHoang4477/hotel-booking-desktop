@@ -5,6 +5,7 @@ import com.hotel.booking.auth.dto.LoginRequest;
 import com.hotel.booking.auth.dto.RegisterRequest;
 import com.hotel.booking.common.exception.AccountLockedException;
 import com.hotel.booking.common.exception.AccountNotVerifiedException;
+import com.hotel.booking.common.exception.BadRequestException;
 import com.hotel.booking.common.exception.EmailAlreadyExistsException;
 import com.hotel.booking.common.exception.EmailDeliveryException;
 import com.hotel.booking.common.exception.InvalidCredentialsException;
@@ -31,16 +32,19 @@ public class AuthService {
     private final OtpService otpService;
     private final EmailService emailService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final LoginAttemptService loginAttemptService;
 
     public AuthService(UserRepository userRepository, RoleRepository roleRepository,
                        PasswordEncoder passwordEncoder, OtpService otpService,
-                       EmailService emailService, JwtTokenProvider jwtTokenProvider) {
+                       EmailService emailService, JwtTokenProvider jwtTokenProvider,
+                       LoginAttemptService loginAttemptService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.otpService = otpService;
         this.emailService = emailService;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.loginAttemptService = loginAttemptService;
     }
 
     @Transactional
@@ -134,15 +138,18 @@ public class AuthService {
             throw new InvalidCredentialsException();
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setPasswordChangedAt(java.time.Instant.now());
         userRepository.save(user);
+        loginAttemptService.clear(email);
     }
 
     public AuthResponse login(LoginRequest request) {
         String email = request.getEmail().trim().toLowerCase();
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(InvalidCredentialsException::new);
+        loginAttemptService.checkAllowed(email);
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+        User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            loginAttemptService.recordFailure(email);
             throw new InvalidCredentialsException();
         }
         if (user.getStatus() == UserStatus.UNVERIFIED) {
@@ -152,7 +159,32 @@ public class AuthService {
             throw new AccountLockedException();
         }
 
+        loginAttemptService.clear(email);
         return buildAuthResponse(user);
+    }
+
+    /** Doi mat khau khi da dang nhap: cac token cu bi vo hieu, tra token moi cho phien hien tai. */
+    @Transactional
+    public AuthResponse changePassword(Long userId, String currentPassword, String newPassword) {
+        User user = userRepository.findById(userId).orElseThrow(InvalidCredentialsException::new);
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw new InvalidCredentialsException("Mat khau hien tai khong dung");
+        }
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw new BadRequestException("Mat khau moi phai khac mat khau hien tai");
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setPasswordChangedAt(java.time.Instant.now());
+        userRepository.save(user);
+        return buildAuthResponse(user);
+    }
+
+    @Transactional
+    public User updateProfile(Long userId, String fullName, String phone) {
+        User user = userRepository.findById(userId).orElseThrow(InvalidCredentialsException::new);
+        user.setFullName(fullName.trim());
+        user.setPhone(phone == null || phone.isBlank() ? null : phone.trim());
+        return userRepository.save(user);
     }
 
     public AuthResponse refresh(String refreshToken) {
@@ -162,6 +194,9 @@ public class AuthService {
 
         if (user.getStatus() != UserStatus.ACTIVE) {
             throw new InvalidTokenException("Tai khoan khong o trang thai hoat dong");
+        }
+        if (user.isTokenRevoked(principal.issuedAt())) {
+            throw new InvalidTokenException("Phien dang nhap da het hieu luc, vui long dang nhap lai");
         }
 
         return buildAuthResponse(user);

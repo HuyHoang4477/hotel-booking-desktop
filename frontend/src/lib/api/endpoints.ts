@@ -52,6 +52,12 @@ export const authApi = {
     resetPassword: (data: { email: string; otpCode: string; newPassword: string }) =>
         apiFetch<MessageResponse>("/api/auth/password/reset", { method: "POST", body: data }),
 
+    changePassword: (data: { currentPassword: string; newPassword: string }, accessToken: string) =>
+        apiFetch<AuthResponse>("/api/auth/password/change", { method: "POST", body: data, accessToken }),
+
+    updateProfile: (data: { fullName: string; phone: string }, accessToken: string) =>
+        apiFetch<unknown>("/api/auth/profile", { method: "PUT", body: data, accessToken }),
+
     login: (data: LoginRequest) =>
         apiFetch<AuthResponse>("/api/auth/login", { method: "POST", body: data }),
 

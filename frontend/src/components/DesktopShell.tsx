@@ -17,7 +17,7 @@ const admin: Item[] = [
  {href:"/admin/hotels",label:"Khách sạn",icon:"hotel"},{href:"/admin/room-types",label:"Hạng phòng",icon:"room"},
  {href:"/admin/rooms",label:"Danh mục phòng",icon:"room"},{href:"/admin/users",label:"Tài khoản",icon:"users"},
  {href:"/admin/payments",label:"Giao dịch",icon:"payment"},{href:"/admin/reports",label:"Báo cáo",icon:"chart"}];
-const titles: Record<string,string> = {"/":"Khám phá kỳ nghỉ","/login":"Đăng nhập","/register":"Tạo tài khoản","/verify-otp":"Xác minh email","/desktop/assistant":"Trợ lý LuxStay","/desktop/settings":"Cài đặt kết nối","/desktop/bookings":"Đặt phòng của tôi"};
+const titles: Record<string,string> = {"/":"Khám phá kỳ nghỉ","/login":"Đăng nhập","/register":"Tạo tài khoản","/verify-otp":"Xác minh email","/desktop/assistant":"Trợ lý LuxStay","/desktop/settings":"Cài đặt kết nối","/desktop/bookings":"Đặt phòng của tôi","/desktop/profile":"Tài khoản của tôi","/forgot-password":"Quên mật khẩu","/reset-password":"Đặt lại mật khẩu"};
 export function DesktopShell({children}:{children:React.ReactNode}) {
  const {user, logout, loading} = useAuth(); const pathname=usePathname(); const router=useRouter();
  const [connected,setConnected]=useState<boolean|null>(null); const [version,setVersion]=useState("0.1.0"); const [notice,setNotice]=useState("");
@@ -42,6 +42,7 @@ export function DesktopShell({children}:{children:React.ReactNode}) {
      <nav aria-label="Điều hướng chính">{items.map((item,index)=><div key={item.href}>{index===guest.filter(item=>item.href!=="/desktop/bookings"||(!isAdmin&&!isStaff)).length&&<div className="desktop-nav-label">VẬN HÀNH KHÁCH SẠN</div>}<Link href={item.href} className={"desktop-nav-item "+(active?.href===item.href?"active":"")} aria-current={active?.href===item.href?"page":undefined}><Icon name={item.icon}/><span>{item.label}</span>{active?.href===item.href&&<span className="nav-active-dot"/>}</Link></div>)}</nav>
      <div className="desktop-sidebar-bottom">
        <div className="desktop-tip"><span className="tip-line"/><p>Một nơi dừng chân.<br/><strong>Nhiều điều đáng nhớ.</strong></p></div>
+       {user&&<Link href="/desktop/profile" className={"desktop-nav-item "+(pathname==="/desktop/profile"?"active":"")}><Icon name="users"/><span>Tài khoản của tôi</span></Link>}
        <Link href="/desktop/settings" className={"desktop-nav-item "+(pathname==="/desktop/settings"?"active":"")}><Icon name="settings"/><span>Cài đặt kết nối</span></Link>
        <div className="desktop-account"><div className="desktop-avatar">{user?.email.charAt(0).toUpperCase()||"K"}</div><div><strong>{loading?"Đang tải…":user?.email||"Khách ghé thăm"}</strong><small>{isAdmin?"Quản trị viên":isStaff?"Nhân viên khách sạn":user?"Thành viên LuxStay":"Chào mừng đến LuxStay"}</small></div>
          {user?<button onClick={()=>void logout().catch(()=>setNotice("Không thể đăng xuất. Vui lòng thử lại."))} title="Đăng xuất" aria-label="Đăng xuất"><Icon name="logout" size={17}/></button>:<Link href="/login" title="Đăng nhập" aria-label="Đăng nhập"><Icon name="arrow" size={17}/></Link>}

@@ -13,13 +13,15 @@ Tình trạng chi tiết xem [PROJECT_STATUS.md](PROJECT_STATUS.md); cấu hình
 | 0.4 | Sửa 403 với mọi request có token | ✅ | Bộ lọc JWT gặp `LazyInitializationException` khi đọc role. Đã nạp sẵn role bằng `@EntityGraph`. **Trước đó không tài khoản nào gọi được API cần đăng nhập.** |
 | 0.5 | Test tay 3 luồng GUEST/STAFF/ADMIN | 🟡 | API admin đã kiểm tra; còn thao tác giao diện, xem checklist |
 
-## Module 1: Auth và tài khoản
-- ✅ Đăng ký, OTP, đăng nhập, refresh, khóa tài khoản, quên mật khẩu.
-- ⬜ Đổi mật khẩu khi đã đăng nhập; hồ sơ cá nhân (tên, số điện thoại).
-- ⬜ Endpoint `/refresh` cần kiểm thử với cookie của app desktop (đã có smoke test với backend giả).
-- ⬜ Giới hạn tần suất đăng nhập sai (hiện chỉ có khóa thủ công).
-- ⬜ OTP cho đăng nhập (2FA): tùy chọn.
-- Xong khi: người dùng tự đăng ký, quên mật khẩu, đổi mật khẩu không cần admin.
+## Module 1: Auth và tài khoản (✅ hoàn thiện)
+- ✅ Đăng ký, OTP email thật, đăng nhập, refresh, khóa tài khoản, quên / đặt lại mật khẩu.
+- ✅ Đổi mật khẩu khi đã đăng nhập (`POST /api/auth/password/change`); trang `/desktop/profile`.
+- ✅ Hồ sơ cá nhân: xem và sửa họ tên, số điện thoại (`PUT /api/auth/profile`); `/me` trả thêm `fullName`, `phone`.
+- ✅ Giới hạn đăng nhập sai: 5 lần sai trong 15 phút thì khóa tạm theo email (Redis, 429), tính cả email không tồn tại; cấu hình `app.login.*`.
+- ✅ Thu hồi phiên: đổi hoặc đặt lại mật khẩu làm mọi token cũ (access và refresh) mất hiệu lực (cột `password_changed_at`, migration V11).
+- ✅ Mật khẩu STAFF do admin tạo cũng tối thiểu 8 ký tự; tham số thiếu hoặc sai trả 400 thay vì 500.
+- ⬜ Chưa làm (tùy chọn, ngoài phạm vi): OTP cho đăng nhập (2FA), đăng nhập mạng xã hội, xóa tài khoản.
+- Lưu ý: logout chỉ xóa cookie phía client, token cũ vẫn dùng được đến khi hết hạn (access 30 phút, refresh 7 ngày) trừ khi đổi mật khẩu. Muốn thu hồi tức thì cần danh sách đen trong Redis.
 
 ## Module 2: Khách sạn, loại phòng, phòng (Inventory)
 - ✅ CRUD, ảnh theo URL, tiện nghi, dữ liệu mẫu.
@@ -53,7 +55,7 @@ Tình trạng chi tiết xem [PROJECT_STATUS.md](PROJECT_STATUS.md); cấu hình
 
 ## Module 7: Báo cáo và quản trị (Admin)
 - ✅ Dashboard, danh sách đặt phòng/thanh toán/người dùng, tạo STAFF, gán khách sạn, báo cáo công suất.
-- ⬜ `GET /api/reports/occupancy` thiếu tham số trả 500 thay vì 400 (xử lý `MissingServletRequestParameterException`).
+- ✅ `GET /api/reports/occupancy` thiếu tham số giờ trả 400.
 - ⬜ Báo cáo doanh thu, xuất CSV/PDF.
 
 ## Module 8: AI Assistant

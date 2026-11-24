@@ -77,6 +77,7 @@ class AuthServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private OtpService otpService;
     @Mock private EmailService emailService;
+    @Mock private LoginAttemptService loginAttemptService;
     @Mock private JwtTokenProvider jwtTokenProvider;
 
     // ─── Doi tuong chinh can test (Mockito tu inject cac Mock vao) ───
@@ -591,6 +592,125 @@ class AuthServiceTest {
                     .isInstanceOf(com.hotel.booking.common.exception.InvalidOtpException.class);
 
             verify(userRepository, never()).save(any());
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //   NHOM TEST: DOI MAT KHAU / HO SO / GIOI HAN DANG NHAP / THU HOI TOKEN
+    // ═══════════════════════════════════════════════════════════
+    @Nested
+    @DisplayName("Tai khoan: doi mat khau, ho so, khoa tam, thu hoi token")
+    class AccountTests {
+
+        private User activeUser() {
+            User user = User.builder()
+                    .fullName("Acc User")
+                    .email("acc@gmail.com")
+                    .passwordHash("oldhash")
+                    .phone("0900000000")
+                    .status(UserStatus.ACTIVE)
+                    .role(guestRole)
+                    .build();
+            user.setId(800L);
+            return user;
+        }
+
+        @Test
+        @DisplayName("Doi mat khau dung -> luu hash moi, dat moc thu hoi token, tra token moi")
+        void doiMatKhau_ThanhCong() {
+            User user = activeUser();
+            when(userRepository.findById(800L)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("CuMatKhau1", "oldhash")).thenReturn(true);
+            when(passwordEncoder.matches("MoiMatKhau1", "oldhash")).thenReturn(false);
+            when(passwordEncoder.encode("MoiMatKhau1")).thenReturn("newhash");
+            when(jwtTokenProvider.generateAccessToken(800L, "acc@gmail.com", "ROLE_GUEST")).thenReturn("acc");
+            when(jwtTokenProvider.generateRefreshToken(800L, "acc@gmail.com", "ROLE_GUEST")).thenReturn("ref");
+
+            var response = authService.changePassword(800L, "CuMatKhau1", "MoiMatKhau1");
+
+            assertThat(user.getPasswordHash()).isEqualTo("newhash");
+            assertThat(user.getPasswordChangedAt()).isNotNull();
+            assertThat(response.getAccessToken()).isEqualTo("acc");
+            verify(userRepository).save(user);
+        }
+
+        @Test
+        @DisplayName("Mat khau hien tai sai -> 401, khong doi")
+        void doiMatKhau_SaiMatKhauCu() {
+            User user = activeUser();
+            when(userRepository.findById(800L)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("Sai", "oldhash")).thenReturn(false);
+
+            assertThatThrownBy(() -> authService.changePassword(800L, "Sai", "MoiMatKhau1"))
+                    .isInstanceOf(com.hotel.booking.common.exception.InvalidCredentialsException.class);
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Mat khau moi trung mat khau cu -> 400")
+        void doiMatKhau_TrungMatKhauCu() {
+            User user = activeUser();
+            when(userRepository.findById(800L)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("CuMatKhau1", "oldhash")).thenReturn(true);
+
+            assertThatThrownBy(() -> authService.changePassword(800L, "CuMatKhau1", "CuMatKhau1"))
+                    .isInstanceOf(com.hotel.booking.common.exception.BadRequestException.class);
+        }
+
+        @Test
+        @DisplayName("Cap nhat ho so: trim ten, so dien thoai rong thanh null")
+        void capNhatHoSo() {
+            User user = activeUser();
+            when(userRepository.findById(800L)).thenReturn(Optional.of(user));
+            when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+            User saved = authService.updateProfile(800L, "  Ten Moi ", " ");
+
+            assertThat(saved.getFullName()).isEqualTo("Ten Moi");
+            assertThat(saved.getPhone()).isNull();
+        }
+
+        @Test
+        @DisplayName("Dang nhap sai mat khau -> ghi nhan that bai")
+        void dangNhapSai_GhiNhan() {
+            User user = activeUser();
+            when(userRepository.findByEmail("acc@gmail.com")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("sai", "oldhash")).thenReturn(false);
+            LoginRequest request = new LoginRequest();
+            request.setEmail("acc@gmail.com");
+            request.setPassword("sai");
+
+            assertThatThrownBy(() -> authService.login(request))
+                    .isInstanceOf(com.hotel.booking.common.exception.InvalidCredentialsException.class);
+            verify(loginAttemptService).recordFailure("acc@gmail.com");
+        }
+
+        @Test
+        @DisplayName("Dang bi khoa tam -> chan truoc khi kiem tra mat khau")
+        void dangNhap_BiKhoaTam() {
+            org.mockito.Mockito.doThrow(new com.hotel.booking.common.exception.TooManyLoginAttemptsException(600))
+                    .when(loginAttemptService).checkAllowed("acc@gmail.com");
+            LoginRequest request = new LoginRequest();
+            request.setEmail("acc@gmail.com");
+            request.setPassword("bat-ky");
+
+            assertThatThrownBy(() -> authService.login(request))
+                    .isInstanceOf(com.hotel.booking.common.exception.TooManyLoginAttemptsException.class);
+            verify(userRepository, never()).findByEmail(anyString());
+        }
+
+        @Test
+        @DisplayName("Refresh bang token cap truoc khi doi mat khau -> bi tu choi")
+        void refresh_TokenCu_BiThuHoi() {
+            User user = activeUser();
+            user.setPasswordChangedAt(java.time.Instant.now());
+            when(jwtTokenProvider.parseAndValidate("old-refresh", "REFRESH"))
+                    .thenReturn(new com.hotel.booking.security.JwtTokenProvider.JwtPrincipal(
+                            800L, "acc@gmail.com", "ROLE_GUEST", java.time.Instant.now().minusSeconds(3600)));
+            when(userRepository.findById(800L)).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() -> authService.refresh("old-refresh"))
+                    .isInstanceOf(com.hotel.booking.common.exception.InvalidTokenException.class);
         }
     }
 }

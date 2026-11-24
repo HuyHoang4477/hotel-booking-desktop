@@ -34,6 +34,13 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "Du lieu khong hop le", request, fieldErrors);
     }
 
+    @ExceptionHandler({org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class})
+    public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex, HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "Tham so yeu cau khong hop le", request, null);
+    }
+
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleBadCredentials(HttpServletRequest request) {
         return build(HttpStatus.UNAUTHORIZED, "Email hoac mat khau khong dung", request, null);

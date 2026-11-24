@@ -22,6 +22,9 @@ Ghi kết quả vào cột cuối: ✅ đạt / ❌ lỗi (mô tả) .
 | A10 | Thanh toán VNPay sandbox | Booking CONFIRMED, có mail xác nhận (cần sandbox) | |
 | A11 | Hủy đặt phòng | Trạng thái CANCELLED | |
 | A12 | "Đặt phòng của tôi" | Hiện đúng danh sách | |
+| A14 | Tài khoản của tôi: sửa họ tên, số điện thoại | Lưu được; tải lại vẫn giữ | |
+| A15 | Đổi mật khẩu (sai mật khẩu cũ / trùng mật khẩu cũ / thành công) | Báo lỗi đúng; thành công thì vẫn đăng nhập ở cửa sổ này | |
+| A16 | Đăng nhập sai 5 lần liên tiếp | Lần 6 báo "thử lại sau 15 phút" dù đúng mật khẩu | |
 | A13 | Đăng xuất, mở lại `/staff`, `/admin` | Bị chuyển về đăng nhập | |
 
 ## B. Quản trị (ADMIN)
@@ -62,7 +65,8 @@ Ghi kết quả vào cột cuối: ✅ đạt / ❌ lỗi (mô tả) .
 | `POST /password/forgot` email không tồn tại | ✅ 200 (không lộ thông tin) |
 | `POST /password/reset` OTP sai / OTP dùng lại | ✅ 400 |
 | `POST /password/reset` OTP đúng | ✅ 200, đăng nhập lại được |
-| `GET /api/reports/occupancy` thiếu tham số | ⚠️ 500 (nên là 400, đã ghi vào PLAN) |
-| `mvn test` | ✅ 70 test đạt |
+| `GET /api/reports/occupancy` thiếu tham số | ✅ 400 |
+| Module 1: sửa hồ sơ, đổi mật khẩu, token cũ bị thu hồi (access 403, refresh 401), khóa sau 5 lần sai (429) | ✅ |
+| `mvn test` | ✅ 81 test đạt |
 
 Chưa kiểm tra bằng giao diện: toàn bộ bảng A đến D ở trên.
