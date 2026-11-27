@@ -1,0 +1,125 @@
+# =============================================================
+# LuxStay / Hotel Booking - Docker Compose tong hop
+#   1. Copy-Item .env.example .env   (roi dien gia tri)
+#   2. docker compose up -d --build
+# Frontend la ung dung Electron chay tren may (npm run app), khong chay trong Docker.
+# =============================================================
+name: hotel-booking
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hotel-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-hotel_booking}
+      POSTGRES_USER: ${DB_USERNAME:?Thieu DB_USERNAME trong .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Thieu DB_PASSWORD trong .env}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: hotel-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    # Chi bat requirepass khi REDIS_PASSWORD co gia tri
+    command: ["sh", "-c", "exec redis-server $${REDIS_PASSWORD:+--requirepass \"$$REDIS_PASSWORD\"}"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning $${REDIS_PASSWORD:+-a \"$$REDIS_PASSWORD\"} ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      target: backend
+    image: hotel-booking-backend
+    container_name: hotel-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-hotel_booking}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      SERVER_PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:?Thieu JWT_SECRET trong .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      GMAIL_USERNAME: ${GMAIL_USERNAME:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8080/api/payments/vnpay/return}
+      ZALO_ENABLED: ${ZALO_ENABLED:-false}
+      ZALO_OA_ACCESS_TOKEN: ${ZALO_OA_ACCESS_TOKEN:-}
+      ZALO_ZNS_BOOKING_CONFIRM_TEMPLATE_ID: ${ZALO_ZNS_BOOKING_CONFIRM_TEMPLATE_ID:-}
+      ZALO_ZNS_PAYMENT_SUCCESS_TEMPLATE_ID: ${ZALO_ZNS_PAYMENT_SUCCESS_TEMPLATE_ID:-}
+    ports:
+      - "8080:8080"
+      # Cong cua ai-service: ai-service dung chung network namespace voi backend (xem ben duoi)
+      - "8091:8091"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  ai-service:
+    build:
+      context: .
+      target: ai-service
+    image: hotel-booking-ai-service
+    container_name: hotel-ai
+    restart: unless-stopped
+    # AI service chi cho phep HTTP toi backend qua loopback, va HOTEL_API_URL phai trung
+    # backend cua desktop (http://localhost:8080). Dung chung network namespace voi backend
+    # nen "localhost:8080" ben trong container chinh la backend - khong can sua code.
+    network_mode: "service:backend"
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      AI_HOST: 0.0.0.0
+      AI_PORT: "8091"
+      HOTEL_API_URL: http://localhost:8080
+      AI_TIMEZONE: ${AI_TIMEZONE:-Asia/Bangkok}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-20000}
+      HOTEL_TIMEOUT_MS: ${HOTEL_TIMEOUT_MS:-10000}
+      # Bat buoc khi bind 0.0.0.0 (toi thieu 32 ky tu)
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Thieu AI_SERVICE_TOKEN (>= 32 ky tu) trong .env}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/health', timeout=5)"]
+      interval: 15s
+      timeout: 8s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  postgres_data:
+    # Giu ten volume cu (tao boi backend/docker-compose.yml truoc day) de khong mat du lieu DB
+    name: backend_postgres_data

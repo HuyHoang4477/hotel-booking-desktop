@@ -4,7 +4,7 @@ Bản sao backend Spring Boot từ dự án `D:\hotel-booking`, đặt tại `ba
 
 ## Công nghệ
 
-Java 21, Spring Boot 3.3, Maven 3.9+, PostgreSQL 16 và Redis 7.
+Java 25 (LTS), Spring Boot 3.5, Maven 3.9+, PostgreSQL 16 và Redis 7.
 
 ## Cấu hình
 
@@ -21,23 +21,25 @@ Copy-Item .env.example .env
 
 ## Chạy bằng Docker
 
-Chạy từ thư mục `backend`:
+Dockerfile và Docker Compose đã được gộp ra thư mục gốc repository (dùng `.env` ở thư mục gốc). Chạy từ thư mục gốc:
 
 ```powershell
 docker compose up -d --build
 docker compose ps
 ```
 
-Compose khởi động Spring Boot, PostgreSQL và Redis. Backend mặc định tại `http://localhost:8080`; desktop đã dùng địa chỉ này.
+Compose khởi động Spring Boot, PostgreSQL, Redis và AI service. Backend mặc định tại `http://localhost:8080`; desktop đã dùng địa chỉ này.
 
 Bản gốc và bản sao dùng cùng cổng và tên container mặc định. Chỉ chạy một bộ backend tại một thời điểm nếu chưa đổi cấu hình.
 
 ## Chạy Java trực tiếp
 
-Chuẩn bị JDK 21, Maven 3.9+ và Docker. Đảm bảo container `app` không chiếm cổng 8080, sau đó chạy:
+Chuẩn bị JDK 25, Maven 3.9+ và Docker. Đảm bảo container `hotel-app` không chiếm cổng 8080, sau đó chạy:
 
 ```powershell
+# tại thư mục gốc repository
 docker compose up -d --wait postgres redis
+cd backend
 mvn spring-boot:run
 ```
 

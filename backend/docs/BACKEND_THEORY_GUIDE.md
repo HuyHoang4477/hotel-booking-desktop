@@ -69,7 +69,7 @@ VNPay -> IPN -> xác minh -> transaction payment + booking
 
 **Controller** biết HTTP. **Service** biết quy tắc nghiệp vụ. **Repository** biết cách truy xuất dữ liệu. **DTO** là hợp đồng dữ liệu qua biên API. **Entity** biểu diễn đối tượng được ORM quản lý.
 
-Các phiên bản khai báo trong `pom.xml`: Java 21, Spring Boot 3.3.4, JJWT 0.12.6, Testcontainers 1.20.2. Compose dùng PostgreSQL 16 và Redis 7. Đây là phiên bản dự án, không phải tuyên bố phiên bản mới nhất.
+Các phiên bản khai báo trong `pom.xml`: Java 25, Spring Boot 3.5.16, JJWT 0.12.6, Testcontainers 1.20.2. Compose dùng PostgreSQL 16 và Redis 7. Đây là phiên bản dự án, không phải tuyên bố phiên bản mới nhất.
 
 ## 2. Java cốt lõi
 

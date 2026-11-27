@@ -109,7 +109,7 @@ Mặc định bind loopback; ngoài loopback bắt buộc AI_SERVICE_TOKEN >=32 
 
 Giới hạn 30 request/phút/IP, 8 đồng thời/process. Qua proxy nhiều người dùng chung IP, cần quota theo tài khoản khi triển khai công khai. Timeout LLM 20s, backend 10s/lần; proxy chờ tối đa 60s.
 
-Dockerfile chạy user không đặc quyền và không copy .env. Cần token nội bộ và backend HTTPS truy cập được từ container. Dịch vụ AI triển khai riêng như backend, không đóng gói vào Electron.
+Docker: dùng `Dockerfile` (target `ai-service`) và `docker-compose.yml` ở thư mục gốc. Image chạy user không đặc quyền và không copy .env. Compose cho container dùng chung network namespace với backend nên `HOTEL_API_URL=http://localhost:8080` vẫn hợp lệ; bắt buộc `AI_SERVICE_TOKEN` >= 32 ký tự. Dịch vụ AI triển khai riêng như backend, không đóng gói vào Electron.
 
 ### Kiểm tra runtime desktop với dữ liệu giả lập
 

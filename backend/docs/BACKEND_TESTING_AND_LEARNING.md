@@ -37,7 +37,7 @@ Tai lieu nay duoc lap tu ma nguon hien tai, ngay 2026-10-29. Pham vi la backend 
 
 ### Yeu cau
 
-- JDK 21 va Maven 3.9+.
+- JDK 25 va Maven 3.9+.
 - Docker Desktop dang chay khi chay integration test Testcontainers.
 - Tao `.env` tu `.env.example`; khong dung bi mat that trong test.
 
@@ -124,9 +124,9 @@ Quy tac dat ten: `*Test` cho unit/slice; `*IT` cho integration va cau hinh Maven
 
 | Thanh phan | Dang dung trong du an | Ly thuyet can hoc |
 |---|---|---|
-| Java 21 | Ngon ngu backend | OOP, collections, exception, record, Stream, `java.time`, concurrency, virtual threads (de biet, chua thay su dung) |
+| Java 25 | Ngon ngu backend | OOP, collections, exception, record, Stream, `java.time`, concurrency, virtual threads (de biet, chua thay su dung) |
 | Maven | `pom.xml`, dependency/build lifecycle | dependency scope, BOM, lifecycle `test`/`verify`, Surefire vs Failsafe, Wrapper, profile |
-| Spring Boot 3.3 | Application, auto-configuration, starter | IoC/DI, bean lifecycle, configuration properties, profile, actuator |
+| Spring Boot 3.5 | Application, auto-configuration, starter | IoC/DI, bean lifecycle, configuration properties, profile, actuator |
 | Spring MVC | Controller REST, DTO, validation | HTTP, REST, request/response, status code, JSON/Jackson, `@Valid`, exception advice |
 | Lombok | Entity/DTO | generated getter/builder, can hieu code generated de debug |
 

@@ -4,27 +4,33 @@
 
 ## Backend trong repository
 
-Backend đã được sao chép vào `backend/`. Thư mục này chứa Spring Boot API, test, migration, Dockerfile và Docker Compose; có thể clone cùng ứng dụng desktop mà không phụ thuộc đường dẫn dự án gốc.
+Backend đã được sao chép vào `backend/`. Thư mục này chứa Spring Boot API, test và migration; có thể clone cùng ứng dụng desktop mà không phụ thuộc đường dẫn dự án gốc.
 
 ```text
 hotel-booking-desktop/
-  backend/       Spring Boot, PostgreSQL/Redis Compose, migration và test
-  electron/      Tiến trình Electron và preload
-  frontend/      Giao diện Next.js
-  assets/        Biểu tượng, splash và font
-  scripts/       Công cụ build và đóng gói
-  tests/         Kiểm tra desktop
+  Dockerfile          Dockerfile tổng hợp (target backend, ai-service)
+  docker-compose.yml  PostgreSQL, Redis, backend và AI service
+  backend/            Spring Boot, migration và test
+  ai-service/         Dịch vụ AI (Python)
+  electron/           Tiến trình Electron và preload
+  frontend/           Giao diện Next.js
+  assets/             Biểu tượng, splash và font
+  scripts/            Công cụ build và đóng gói
+  tests/              Kiểm tra desktop
 ```
 
-Chạy backend từ thư mục `backend`:
+Chạy toàn bộ dịch vụ server từ thư mục gốc:
 
 ```powershell
-cd backend
-# Trên máy mới: sao chép .env.example thành .env và điền cấu hình.
+# Lần đầu: sao chép .env.example thành .env và điền cấu hình (bắt buộc AI_SERVICE_TOKEN >= 32 ký tự).
+Copy-Item .env.example .env
 docker compose up -d --build
+docker compose ps
 ```
 
-Trên máy hiện tại, `backend/.env` đã được sao chép để dùng cấu hình cục bộ và được Git bỏ qua. Trên máy mới, dùng `backend/.env.example`. Mã nguồn dự án gốc `D:\hotel-booking` giữ nguyên.
+Compose khởi động `hotel-postgres` (5432), `hotel-redis` (6379), `hotel-app` (backend, 8080) và `hotel-ai` (AI service, 8091). Frontend/Electron chạy trên máy bằng `npm start`; đặt `AI_SERVICE_TOKEN` của môi trường chạy frontend trùng giá trị trong `.env`.
+
+`.env` ở thư mục gốc chỉ dùng cho Docker Compose. `backend/.env` và `ai-service/.env` vẫn dùng khi chạy Java/Python trực tiếp. Mã nguồn dự án gốc `D:\hotel-booking` giữ nguyên.
 
 Xem [hướng dẫn backend](backend/README.md). Chỉ chạy một bộ backend khi dùng cổng và tên container mặc định của dự án gốc.
 
@@ -45,12 +51,14 @@ git push -u origin codex/desktop
 
 ## Chạy ứng dụng
 
-Sau khi có bản build:
+Chạy **1 lệnh duy nhất** từ thư mục gốc để tự bật Docker (`postgres`, `redis`, `backend`, `ai-service`), tự nạp `AI_SERVICE_TOKEN` từ `.env`, tự build giao diện nếu chưa có và mở cửa sổ LuxStay Desktop:
 
 ```powershell
 cd D:\hotel-booking-desktop
-npm start
+npm run app
 ```
+
+(Dùng `npm run app:dev` nếu đang sửa code giao diện cần hot-reload; hoặc dùng `npm start` / `npm run dev` nếu Docker đã bật riêng — `scripts/launch.cjs` vẫn tự đọc `AI_SERVICE_TOKEN` từ `.env`.)
 
 Hoặc mở `release\win-unpacked\LuxStay Desktop.exe`, hay cài bằng `release\LuxStay-Desktop-Setup-0.1.1.exe` sau khi đóng gói.
 

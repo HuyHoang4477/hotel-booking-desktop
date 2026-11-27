@@ -1,0 +1,12 @@
+# Build context la ca repo -> chi cho phep nhung gi Dockerfile thuc su can.
+*
+
+!backend/pom.xml
+!backend/src/
+!ai-service/ai_service/
+
+# Loai tru lai rac/bi mat ben trong cac thu muc duoc cho phep
+**/__pycache__
+**/*.py[cod]
+**/.env
+**/.env.*

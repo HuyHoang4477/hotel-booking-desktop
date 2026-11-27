@@ -106,8 +106,20 @@ async function bootServer() {
   const entry = isDev ? path.join(frontend, "node_modules/next/dist/bin/next") :
     path.join(app.isPackaged ? frontend : path.join(app.getAppPath(), "runtime"), "server.js");
   if (!fs.existsSync(entry)) throw new Error("Chưa có bản build giao diện. Chạy npm run build trước khi mở ứng dụng.");
-  const env = { ...process.env, NODE_ENV: isDev ? "development" : "production", HOSTNAME: "127.0.0.1", PORT: String(port),
+  const nodeOptions = [process.env.NODE_OPTIONS, "--dns-result-order=ipv4first"].filter(Boolean).join(" ");
+  const env = { ...process.env, NODE_OPTIONS: nodeOptions, NODE_ENV: isDev ? "development" : "production", HOSTNAME: "127.0.0.1", PORT: String(port),
     NEXT_TELEMETRY_DISABLED: "1", DESKTOP_RUNTIME: "1", DESKTOP_SECRET: secret, HOTEL_API_URL: config.backendUrl };
+  if (!env.AI_SERVICE_TOKEN && !app.isPackaged) {
+    try {
+      for (const raw of fs.readFileSync(path.join(app.getAppPath(), ".env"), "utf8").split(/\r?\n/)) {
+        const line = raw.trim();
+        if (line.startsWith("AI_SERVICE_TOKEN=")) {
+          env.AI_SERVICE_TOKEN = line.slice("AI_SERVICE_TOKEN=".length).trim().replace(/^(['"])(.*)\1$/, "$2");
+          break;
+        }
+      }
+    } catch {}
+  }
   delete env.ELECTRON_RUN_AS_NODE;
   child = isDev ? utilityProcess.fork(entry, ["dev", frontend, "--hostname", "127.0.0.1", "--port", String(port)], { env, cwd: frontend, stdio: "pipe", serviceName: "LuxStay Frontend" }) :
     utilityProcess.fork(path.join(__dirname, "server-runner.cjs"), [entry], { env, cwd: path.dirname(entry), stdio: "pipe", serviceName: "LuxStay Frontend" });
