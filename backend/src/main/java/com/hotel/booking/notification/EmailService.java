@@ -41,26 +41,29 @@ public class EmailService {
      * de nguoi dung biet that su, thay vi tin rang email da duoc gui.
      */
     public void sendOtpEmail(String toEmail, String fullName, String otpCode) {
-        sendOtp(toEmail, fullName, otpCode, "otp-email", "[Hotel Booking] Ma xac thuc tai khoan cua ban");
+        sendOtp(toEmail, fullName, otpCode, false, "Xác thực tài khoản");
     }
 
     /** Gui OTP dat lai mat khau (dong bo, nem EmailDeliveryException khi that bai). */
     public void sendPasswordResetEmail(String toEmail, String fullName, String otpCode) {
-        sendOtp(toEmail, fullName, otpCode, "password-reset-email", "[Hotel Booking] Ma dat lai mat khau");
+        sendOtp(toEmail, fullName, otpCode, true, "Đặt lại mật khẩu");
     }
 
-    private void sendOtp(String toEmail, String fullName, String otpCode, String template, String subject) {
+    private void sendOtp(String toEmail, String fullName, String otpCode, boolean passwordReset, String title) {
+        String subject = "[LuxStay] " + title;
         try {
             Context context = new Context();
             context.setVariable("fullName", fullName);
             context.setVariable("otpCode", otpCode);
             context.setVariable("ttlMinutes", otpProperties.getTtlSeconds() / 60);
+            context.setVariable("title", title);
+            context.setVariable("passwordReset", passwordReset);
 
-            send(toEmail, subject, templateEngine.process(template, context));
+            send(toEmail, subject, templateEngine.process("otp-email", context));
         } catch (Exception e) {
             log.warn("Gui email OTP bang template that bai toi {}: {}", toEmail, e.getMessage());
             try {
-                send(toEmail, subject, buildOtpFallbackHtml(fullName, otpCode));
+                send(toEmail, subject, buildOtpFallbackHtml(fullName, otpCode, title));
             } catch (Exception fallbackException) {
                 log.error("Gui email OTP that bai toi {}: {}", toEmail, fallbackException.getMessage(), fallbackException);
                 throw new EmailDeliveryException(fallbackException);
@@ -94,14 +97,14 @@ public class EmailService {
         send(toEmail, "[Hotel Booking] Thanh toan thanh cong cho don " + bookingCode, html);
     }
 
-    private String buildOtpFallbackHtml(String fullName, String otpCode) {
+    private String buildOtpFallbackHtml(String fullName, String otpCode, String title) {
         return "<html><body style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;\">"
                 + "<h2>Xin chào " + org.springframework.web.util.HtmlUtils.htmlEscape(fullName) + "</h2>"
-                + "<p>Đây là mã OTP để xác thực tài khoản của bạn:</p>"
+                + "<p>Mã OTP của bạn dùng cho yêu cầu: " + title + ".</p>"
                 + "<div style=\"display: inline-block; padding: 16px 24px; font-size: 28px; font-weight: bold; letter-spacing: 8px; background: #f8f6f0; border: 1px solid #d4a853; border-radius: 10px;\">"
                 + otpCode
                 + "</div>"
-                + "<p>Mã này có hiệu lực trong 5 phút.</p>"
+                + "<p>Mã này có hiệu lực trong " + otpProperties.getTtlSeconds() / 60 + " phút.</p>"
                 + "</body></html>";
     }
 
