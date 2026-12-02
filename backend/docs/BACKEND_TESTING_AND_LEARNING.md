@@ -1,4 +1,10 @@
-# Backend: kiem thu va lo trinh ly thuyet
+# Kiểm thử backend LuxStay Desktop
+
+## Bộ kiểm thử hiện tại
+
+Chạy `mvn verify` trong `backend/` với Docker. Testcontainers kiểm tra migration V1–V13 trên PostgreSQL, Redis, tranh chấp tồn phòng, upload ảnh, đổi và hủy đơn, IPN có chữ ký, hoàn tiền, retry thông báo và readiness. CI chạy khi backend thay đổi và theo lịch hằng ngày.
+
+Các mục từ 29/10/2026 trở xuống ghi lại lần rà soát lịch sử. Xem [kế hoạch hiện tại](../../docs/PLAN.md) để đối chiếu trạng thái tính năng.
 
 ## Cập nhật sau sửa lỗi — 29/10/2026
 

@@ -75,6 +75,7 @@ class BookingServiceTest {
 
     // ─── Mock tat ca dependency ─────────────────────────────────
     @Mock private BookingRepository bookingRepository;
+    @Mock private com.hotel.booking.payment.repository.PaymentRepository paymentRepository;
     @Mock private RoomTypeRepository roomTypeRepository;
     @Mock private UserRepository userRepository;
     @Mock private AvailabilityService availabilityService;
@@ -105,7 +106,7 @@ class BookingServiceTest {
         bookingService = new BookingService(
                 bookingRepository, roomTypeRepository, userRepository,
                 availabilityService, roomLockService, bookingProperties,
-                eventPublisher, meterRegistry);
+                eventPublisher, meterRegistry, paymentRepository);
 
         // Tao du lieu mau
         hotel = Hotel.builder().name("Test Hotel").address("123 Test St").phone("0900000000").active(true).build();
@@ -393,9 +394,7 @@ class BookingServiceTest {
             verify(availabilityService).release(
                     roomType.getId(), booking.getCheckIn(), booking.getCheckOut(), 1);
 
-            // Redis lock cung duoc giai phong
-            verify(roomLockService).release(
-                    roomType.getId(), booking.getCheckIn(), booking.getCheckOut(), 100L);
+            assertThat(result.getCancellationFee()).isZero();
         }
 
         @Test

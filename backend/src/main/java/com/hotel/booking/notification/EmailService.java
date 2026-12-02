@@ -14,13 +14,6 @@ import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
-/**
- * Gui email qua Gmail SMTP - muc 13.2 tai lieu thiet ke.
- *
- * sendOtpEmail() va cac method con lai deu DONG BO va NEM LOI khi that bai, de NotificationService (goi cac method nay ben
- * trong method @Async cua chinh no) biet chinh xac de ghi NotificationLog
- * la SENT hay FAILED - xem NotificationService.
- */
 @Service
 public class EmailService {
 

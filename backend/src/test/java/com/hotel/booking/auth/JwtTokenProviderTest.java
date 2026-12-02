@@ -64,4 +64,14 @@ class JwtTokenProviderTest {
         assertThatThrownBy(() -> provider().parseAndValidate(token, "ACCESS"))
                 .isInstanceOf(InvalidTokenException.class);
     }
+
+    @Test
+    void rejectsMissingAndPreviouslyDefaultJwtSecret() {
+        JwtProperties config = new JwtProperties();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new JwtTokenProvider(config))
+                .isInstanceOf(IllegalStateException.class);
+        config.setSecret("change-this-secret-in-production-min-32-chars");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new JwtTokenProvider(config))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("JWT_SECRET");
+    }
 }

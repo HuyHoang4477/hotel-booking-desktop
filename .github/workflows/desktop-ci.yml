@@ -1,0 +1,57 @@
+name: Desktop CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+      - run: npm --prefix frontend ci
+      - run: npm run check
+      - run: npm test
+      - run: npm --prefix frontend run lint
+      - run: npm audit --audit-level=high
+      - run: npm --prefix frontend audit --audit-level=high
+      - run: npm run dist
+      - run: node tests/smoke.cjs --packaged
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luxstay-windows-test-installer
+          path: release/LuxStay-Desktop-Setup-*.exe
+          if-no-files-found: error
+
+  ai-service-check:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check.py
+        working-directory: ai-service

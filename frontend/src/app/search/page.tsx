@@ -16,6 +16,10 @@ function SearchContent() {
     const rooms = Number(searchParams.get("rooms")) || 1;
     const hotelId = searchParams.get("hotelId") || undefined;
 
+    const minPrice = searchParams.get("minPrice") || "";
+    const maxPrice = searchParams.get("maxPrice") || "";
+    const amenityIds = searchParams.get("amenityIds") || "";
+
     const [results, setResults] = useState<AvailabilitySearchResponse[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -24,6 +28,7 @@ function SearchContent() {
     useEffect(() => {
         if (!checkIn || !checkOut) return;
 
+        let active = true;
         const search = async () => {
             setLoading(true);
             setError("");
@@ -34,19 +39,25 @@ function SearchContent() {
                     guests,
                     rooms,
                     hotelId: hotelId ? Number(hotelId) : undefined,
+                    minPrice,
+                    maxPrice,
+                    amenityIds,
                 });
-                setResults(data);
-                setSearched(true);
+                if (active) {
+                    setResults(data);
+                    setSearched(true);
+                }
             } catch (err: unknown) {
                 const message = err instanceof Error ? err.message : "Không thể tìm kiếm";
-                setError(message);
+                if (active) setError(message);
             } finally {
-                setLoading(false);
+                if (active) setLoading(false);
             }
         };
 
         search();
-    }, [checkIn, checkOut, guests, rooms, hotelId]);
+        return () => { active = false; };
+    }, [checkIn, checkOut, guests, rooms, hotelId, minPrice, maxPrice, amenityIds]);
 
     return (
         <div className="page-container py-8">
@@ -54,6 +65,8 @@ function SearchContent() {
             <div className="mb-8">
                 <h1 className="section-heading mb-6">Tìm phòng trống</h1>
                 <SearchForm
+                    key={searchParams.toString()}
+                    filters={{ minPrice, maxPrice, amenityIds }}
                     defaultCheckIn={checkIn}
                     defaultCheckOut={checkOut}
                     defaultGuests={guests}
@@ -77,7 +90,7 @@ function SearchContent() {
             )}
 
             {/* Results */}
-            {!loading && searched && (
+            {!loading && !error && searched && (
                 <>
                     <div className="mb-5 flex items-center justify-between">
                         <p className="text-sm text-gray-500">
@@ -105,7 +118,7 @@ function SearchContent() {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                             </svg>
                             <p className="mt-4 text-lg font-medium text-gray-500">Không có phòng trống</p>
-                            <p className="mt-1 text-sm text-gray-400">Thử thay đổi ngày hoặc số khách</p>
+                            <p className="mt-1 text-sm text-gray-400">Thử đổi ngày, số khách hoặc bộ lọc</p>
                         </div>
                     )}
                 </>

@@ -1,4 +1,5 @@
 import { sessionFetch } from "@/lib/auth/session-fetch";
+import { apiErrorMessage } from "@/lib/api/connection";
 /**
  * API client dung chung cho toan bo frontend. Moi ham goi backend deu di
  * qua day de: (1) tu dong gan Authorization header khi co accessToken,
@@ -65,18 +66,25 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
         ? `${API_BASE_URL}${path}${buildQueryString(query)}`
         : `/api/backend${path.replace(/^\/api/, "")}${buildQueryString(query)}`;
     const request = typeof window === "undefined" ? fetch : sessionFetch;
-    const response = await request(url, {
-        ...rest,
-        headers: {
-            "Content-Type": "application/json",
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-            ...headers,
-        },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-        // Du lieu dat phong/gia phong thay doi lien tuc - khong de Next.js cache ngam
-        cache: "no-store",
-        signal: rest.signal ?? AbortSignal.timeout(15000),
-    });
+    const isFormData = body instanceof FormData;
+    let response: Response;
+    try {
+        response = await request(url, {
+            ...rest,
+            headers: {
+                ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+                ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+                ...headers,
+            },
+            body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
+            cache: "no-store",
+            signal: rest.signal ?? AbortSignal.timeout(15000),
+        });
+    } catch (err) {
+        if (rest.signal?.aborted) throw err;
+        const status = err instanceof Error && err.name === "TimeoutError" ? 504 : 502;
+        throw reportApiError(status);
+    }
 
     if (response.status === 204) {
         return undefined as T;
@@ -86,11 +94,19 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
     const payload = isJson ? await response.json().catch(() => null) : null;
 
     if (!response.ok) {
-        // Khop voi ErrorResponse ben backend: { message, fieldErrors, status, error, path, timestamp }
-        const message = payload?.message ?? response.statusText ?? "Da xay ra loi khong xac dinh";
-        if (typeof window !== "undefined" && response.status !== 401) window.dispatchEvent(new CustomEvent("desktop:api-error", {detail: message}));
-        throw new ApiError(response.status, message, payload?.fieldErrors);
+        throw reportApiError(response.status, payload?.message, payload?.fieldErrors);
     }
 
     return payload as T;
+}
+
+
+function reportApiError(status: number, message?: unknown, fields?: FieldError[]) {
+    const error = new ApiError(status, apiErrorMessage(status, message), fields);
+    if (typeof window !== "undefined" && status !== 401) {
+        window.dispatchEvent(new CustomEvent("desktop:api-error", {
+            detail: { message: error.message, status },
+        }));
+    }
+    return error;
 }

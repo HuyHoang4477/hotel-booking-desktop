@@ -13,12 +13,17 @@
     "start": "node scripts/launch.cjs",
     "build:frontend": "node scripts/sync-fonts.cjs && npm --prefix frontend run build && node scripts/prepare.cjs",
     "build": "npm run build:frontend",
-    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/policy.cjs && npm --prefix frontend run typecheck",
+    "check": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/policy.cjs && node --check electron/updates.cjs && node --check scripts/package-windows.cjs && npm --prefix frontend run typecheck",
     "test": "node --test tests/*.test.cjs",
+    "test:unit": "npm test && mvn --batch-mode -f backend/pom.xml test && cd ai-service && python -m unittest discover -s test",
+    "test:e2e": "node tests/e2e/run.cjs",
+    "hooks:install": "node -e \"require('node:fs').chmodSync('.githooks/pre-push', 0o755)\" && git config --local core.hooksPath .githooks",
     "pack": "npm run build && electron-builder --win --dir --publish never",
-    "dist": "npm run build && electron-builder --win nsis --publish never"
+    "dist": "npm run build && electron-builder --win nsis --publish never",
+    "dist:signed": "node scripts/package-windows.cjs"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "electron": "45.3.3",
     "electron-builder": "26.18.0"
   },
@@ -64,7 +69,8 @@
         }
       ],
       "icon": "assets/icon.ico",
-      "signAndEditExecutable": true
+      "signAndEditExecutable": true,
+      "verifyUpdateCodeSignature": true
     },
     "nsis": {
       "oneClick": false,
@@ -74,5 +80,14 @@
       "artifactName": "LuxStay-Desktop-Setup-${version}.${ext}"
     },
     "afterPack": "scripts/after-pack.cjs"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11",
+    "js-yaml": "4.3.2"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0",
+    "minimatch@>=7.0.0": "11.0.8",
+    "tar": "8.0.2"
   }
 }

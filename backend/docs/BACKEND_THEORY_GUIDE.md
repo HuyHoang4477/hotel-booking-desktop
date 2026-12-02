@@ -49,7 +49,7 @@ HTTP request
   -> PostgreSQL
 
 Service -> Redis (OTP, soft-lock)
-Service -> event sau commit -> tác vụ async -> SMTP / Zalo
+Service -> hàng đợi PostgreSQL trong transaction -> scheduler -> SMTP / Zalo
 Scheduler -> xử lý booking hết hạn
 VNPay -> IPN -> xác minh -> transaction payment + booking
 ```
@@ -591,21 +591,11 @@ Không giữ DB transaction trong lúc chờ người dùng thanh toán; transac
 
 ## 16. Event, async, email và scheduler
 
-### Event sau commit
+### Event và hàng đợi
 
-BookingConfirmedEvent và PaymentSuccessEvent diễn đạt điều đã xảy ra. Listener AFTER_COMMIT tránh gửi xác nhận cho transaction sau đó rollback.
+`BookingConfirmedEvent` và `PaymentSuccessEvent` ghi công việc email vào PostgreSQL trước khi transaction nghiệp vụ commit. Worker lấy các bản ghi đã commit bằng `FOR UPDATE SKIP LOCKED` rồi gửi. Khi SMTP lỗi, worker ghi thời điểm thử tiếp và có thể chuyển sang Zalo sau ba lần gửi thất bại.
 
-Nhưng event trong bộ nhớ không bền vững: app có thể chết sau commit trước khi gửi. AFTER_COMMIT không đồng nghĩa exactly-once delivery.
-
-**Outbox** là hướng nâng cao: ghi event vào bảng cùng transaction với booking, worker đọc/gửi/retry, consumer deduplicate. Dự án chưa triển khai outbox hay message broker.
-
-### Async và thread pool
-
-@Async chuyển tác vụ qua executor nếu lời gọi đi qua cơ chế proxy. Request không phải chờ toàn bộ SMTP, nhưng công việc vẫn dùng CPU, bộ nhớ và connection.
-
-Executor dự án có core 2, max 5, queue 100. Đây là giới hạn cấu hình, không phải số email/giây. Cần theo dõi queue đầy, rejection, timeout và shutdown.
-
-Transaction/context của thread gọi không tự truyền nguyên vẹn sang thread async. Tác vụ DB ở worker cần transaction của nó; event nên chứa ID rồi worker tải dữ liệu cần thiết.
+OTP gửi đồng bộ. SMTP hoặc Zalo chấp nhận yêu cầu gửi là mốc hệ thống có thể quan sát. Sau lỗi mạng hoặc gián đoạn giữa bước gửi và cập nhật PostgreSQL, một lần thử lại có thể gửi trùng.
 
 ### SMTP, Thymeleaf và Zalo
 
@@ -613,7 +603,7 @@ JavaMail gửi email qua SMTP; Thymeleaf render template HTML. Escape dữ liệ
 
 Không log credential, OTP hay toàn bộ dữ liệu cá nhân. Không giữ connection DB lâu trong lúc gọi mạng chậm nếu có thể tách bước tải dữ liệu, gửi và ghi kết quả.
 
-Zalo là kênh tích hợp tùy cấu hình. Có code không đồng nghĩa đã kiểm chứng gửi thật, fallback hay retry bền vững.
+Zalo là kênh dự phòng theo cấu hình. Kiểm thử tự động sử dụng phản hồi đã kiểm soát. Để nghiệm thu gửi thật, cần OA và mẫu tin đã duyệt.
 
 ### Scheduler
 
@@ -623,7 +613,7 @@ Muốn an toàn cần xử lý idempotent và khóa/cập nhật điều kiện.
 
 ## 17. Flyway và quản lý schema
 
-Flyway chạy migration theo version và ghi lịch sử/checksum. Dự án có V1..V10: user/role, inventory, availability, booking, payment, log và ảnh/dữ liệu seed.
+Flyway chạy migration theo version và ghi lịch sử/checksum. Dự án có V1–V13, gồm tài khoản, tồn phòng, đặt phòng, giao dịch, ảnh, hoàn tiền và hàng đợi thông báo.
 
 JPA ddl-auto=validate kiểm tra mapping có phù hợp schema; Flyway chịu trách nhiệm thay đổi schema. Validate không chứng minh mọi index, query và nghiệp vụ đều đúng.
 
@@ -635,7 +625,7 @@ Khi migrate production: backup, thử trên bản sao dữ liệu, xét lock ké
 
 ## 18. Cấu hình, Docker và triển khai
 
-Cấu hình tách khỏi code: DB, Redis, JWT secret, SMTP, VNPay. @ConfigurationProperties làm cấu hình có kiểu dữ liệu; có thể bổ sung validation để fail fast khi thiếu secret.
+Cấu hình tách khỏi code: DB, Redis, JWT secret, SMTP, VNPay. @ConfigurationProperties làm cấu hình có kiểu dữ liệu; backend từ chối khởi động khi thiếu JWT secret hoặc khi cấu hình SMTP production không hợp lệ.
 
 Profile docker dùng hostname service Compose thay vì localhost. Trong container, localhost là chính container đó, không phải máy host hay container PostgreSQL.
 
@@ -1147,4 +1137,3 @@ Các đường dẫn sau tính từ src/main/java/com/hotel/booking/:
 | Compensation | Hành động bù cho tác động ngoài đã xảy ra |
 | Observability | Khả năng hiểu trạng thái từ log/metrics/trace |
 | Regression test | Test bảo vệ lỗi đã sửa khỏi tái xuất hiện |
-

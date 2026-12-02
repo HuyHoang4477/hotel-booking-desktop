@@ -19,6 +19,7 @@ import type {
     PaymentResponse,
     RegisterRequest,
     ReportGroupBy,
+    RevenueReportResponse,
     RoomResponse,
     RoomTypeResponse,
     UpdateHotelRequest,
@@ -66,6 +67,15 @@ export const authApi = {
 };
 
 export const hotelApi = {
+    uploadImage: (id: number, file: File) => {
+        const body = new FormData();
+        body.append("file", file);
+        return apiFetch<import("./types").HotelImageResponse>(`/api/hotels/${id}/images`, { method: "POST", body });
+    },
+
+    deleteImage: (id: number, imageId: number) =>
+        apiFetch<void>(`/api/hotels/${id}/images/${imageId}`, { method: "DELETE" }),
+
     list: () => apiFetch<HotelResponse[]>("/api/hotels"),
 
     get: (id: number) => apiFetch<HotelResponse>(`/api/hotels/${id}`),
@@ -97,6 +107,8 @@ export const roomTypeApi = {
 };
 
 export const roomApi = {
+    delete: (id: number) => apiFetch<void>(`/api/rooms/${id}`, { method: "DELETE" }),
+
     listByRoomType: (roomTypeId: number, accessToken: string) =>
         apiFetch<RoomResponse[]>("/api/rooms", { query: { roomTypeId }, accessToken }),
 
@@ -111,24 +123,37 @@ export const roomApi = {
 };
 
 export const availabilityApi = {
+    amenities: () => apiFetch<{ id: number; name: string }[]>("/api/availability/amenities"),
+
     search: (params: {
         hotelId?: number;
         checkIn: string;
         checkOut: string;
         guests?: number;
         rooms?: number;
+        minPrice?: string;
+        maxPrice?: string;
+        amenityIds?: string;
     }) => apiFetch<AvailabilitySearchResponse[]>("/api/availability/search", { query: params }),
 };
 
 export const bookingApi = {
+    cancellationQuote: (id: number) =>
+        apiFetch<{ fee: number; freeUntil: string; cancelUntil: string }>(`/api/bookings/${id}/cancellation-quote`),
+
+    changeDates: (id: number, dates: { checkIn: string; checkOut: string }) =>
+        apiFetch<BookingResponse>(`/api/bookings/${id}/dates`, { method: "PATCH", body: dates }),
+
     hold: (data: HoldBookingRequest, accessToken: string) =>
         apiFetch<BookingResponse>("/api/bookings/hold", { method: "POST", body: data, accessToken }),
 
     confirm: (bookingId: number, accessToken: string) =>
         apiFetch<BookingResponse>(`/api/bookings/${bookingId}/confirm`, { method: "POST", accessToken }),
 
-    cancel: (bookingId: number, accessToken: string) =>
-        apiFetch<BookingResponse>(`/api/bookings/${bookingId}/cancel`, { method: "POST", accessToken }),
+    cancel: (bookingId: number, accessToken: string, expectedFee?: number) =>
+        apiFetch<BookingResponse>(`/api/bookings/${bookingId}/cancel`, {
+            method: "POST", accessToken, query: { expectedFee },
+        }),
 
     checkIn: (bookingId: number, accessToken: string) =>
         apiFetch<BookingResponse>(`/api/bookings/${bookingId}/check-in`, { method: "POST", accessToken }),
@@ -147,6 +172,8 @@ export const bookingApi = {
 };
 
 export const paymentApi = {
+    listForBooking: (id: number) => apiFetch<PaymentResponse[]>(`/api/payments/bookings/${id}`),
+
     create: (bookingId: number, accessToken: string) =>
         apiFetch<CreatePaymentResponse>(`/api/payments/bookings/${bookingId}/create`, {
             method: "POST",
@@ -174,6 +201,11 @@ export const adminBookingApi = {
 };
 
 export const adminPaymentApi = {
+    reconcileRefund: (id: number, amount: number, reference: string) =>
+        apiFetch<PaymentResponse>(`/api/admin/payments/${id}/refund-reconciliation`, {
+            method: "PUT", body: { amount, reference },
+        }),
+
     list: (accessToken: string) =>
         apiFetch<PaymentResponse[]>("/api/admin/payments", { accessToken }),
 };
@@ -202,7 +234,13 @@ export const adminUserApi = {
 export const reportApi = {
     occupancy: (
         params: { hotelId: number; groupBy?: ReportGroupBy; from: string; to: string },
-        accessToken: string
+        accessToken: string,
+        signal?: AbortSignal
     ) =>
-        apiFetch<OccupancyReportResponse>("/api/reports/occupancy", { query: params, accessToken }),
+        apiFetch<OccupancyReportResponse>("/api/reports/occupancy", { query: params, accessToken, signal }),
+
+    revenue: (
+        params: { hotelId: number; groupBy: ReportGroupBy; from: string; to: string },
+        signal?: AbortSignal
+    ) => apiFetch<RevenueReportResponse>("/api/reports/revenue", { query: params, signal }),
 };

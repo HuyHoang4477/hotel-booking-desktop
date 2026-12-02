@@ -1,11 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { bookingApi } from "@/lib/api/endpoints";
 import { getAccessToken } from "@/lib/auth/session";
 import { errorResponse } from "@/lib/api/route-helpers";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
+export async function GET() {
     try {
         const accessToken = await getAccessToken();
         if (!accessToken) {

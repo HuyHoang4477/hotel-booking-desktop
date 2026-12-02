@@ -12,6 +12,8 @@ import com.hotel.booking.payment.entity.Payment;
 import com.hotel.booking.payment.repository.PaymentRepository;
 import com.hotel.booking.payment.repository.PaymentTransactionLogRepository;
 import com.hotel.booking.payment.service.PaymentService;
+import com.hotel.booking.payment.service.RefundService;
+import com.hotel.booking.config.VNPayProperties;
 import com.hotel.booking.payment.service.VNPayGatewayService;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,7 +50,8 @@ class SecurityRegressionTest {
         var access = new HotelAccess(mock(BookingRepository.class), mock(RoomRepository.class), mock(RoomTypeRepository.class));
         var service = new PaymentService(payments, mock(PaymentTransactionLogRepository.class),
                 mock(BookingService.class), access, mock(VNPayGatewayService.class),
-                mock(ApplicationEventPublisher.class), mock(PlatformTransactionManager.class));
+                mock(ApplicationEventPublisher.class), mock(PlatformTransactionManager.class),
+                mock(BookingRepository.class), mock(RefundService.class), new VNPayProperties());
         Hotel otherHotel = new Hotel();
         otherHotel.setId(2L);
         Booking booking = Booking.builder().roomType(RoomType.builder().hotel(otherHotel).build()).build();

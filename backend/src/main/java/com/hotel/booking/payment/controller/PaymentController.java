@@ -4,6 +4,10 @@ import com.hotel.booking.payment.dto.CreatePaymentResponse;
 import com.hotel.booking.payment.dto.PaymentResponse;
 import com.hotel.booking.payment.dto.VnpayIpnResponse;
 import com.hotel.booking.payment.service.PaymentService;
+import com.hotel.booking.config.VNPayProperties;
+import java.net.URI;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import com.hotel.booking.security.CustomUserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
@@ -24,8 +28,11 @@ public class PaymentController {
 
     private final PaymentService paymentService;
 
-    public PaymentController(PaymentService paymentService) {
+    private final VNPayProperties properties;
+
+    public PaymentController(PaymentService paymentService, VNPayProperties properties) {
         this.paymentService = paymentService;
+        this.properties = properties;
     }
 
     @PreAuthorize("hasRole('GUEST')")
@@ -45,15 +52,49 @@ public class PaymentController {
      * hang (xem ghi chu trong PaymentService.handleIpn). Endpoint nay la
      * PUBLIC (SecurityConfig) vi trinh duyet cua khach goi, khong kem JWT.
      */
-    @GetMapping("/vnpay/return")
-    public Map<String, String> handleReturn(@RequestParam Map<String, String> allParams) {
-        String responseCode = allParams.getOrDefault("vnp_ResponseCode", "");
-        String displayStatus = "00".equals(responseCode) ? "SUCCESS" : "FAILED";
-        return Map.of(
-                "status", displayStatus,
-                "vnp_TxnRef", allParams.getOrDefault("vnp_TxnRef", ""),
-                "message", "Day la trang hien thi tam thoi - trang thai chinh thuc cua booking "
-                        + "duoc xac nhan qua IPN o phia server");
+    @GetMapping(value = "/vnpay/return", produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<String> handleReturn(@RequestParam Map<String, String> allParams) {
+        var result = paymentService.getReturn(allParams);
+        if (result.isEmpty()) {
+            return returnPage(HttpStatus.BAD_REQUEST, "Không xác thực được kết quả thanh toán.");
+        }
+        var payment = result.orElseThrow();
+        URI app = appDestination(payment.bookingId());
+        if (app != null) {
+            return ResponseEntity.status(HttpStatus.SEE_OTHER).cacheControl(CacheControl.noStore()).location(app).build();
+        }
+        String message = payment.refundStatus() != null ? "Giao dịch đang hoặc đã được xử lý hoàn tiền." : switch (payment.status()) {
+            case SUCCESS -> "Thanh toán đã được xác nhận.";
+            case FAILED -> "Thanh toán không thành công.";
+            case REFUNDED -> "Giao dịch đã được hoàn tiền.";
+            case PENDING -> "Đang chờ VNPay xác nhận thanh toán.";
+        };
+        return returnPage(HttpStatus.OK, message);
+    }
+
+    private URI appDestination(Long bookingId) {
+        if (properties.getAppUrl() == null || properties.getAppUrl().isBlank()) return null;
+        try {
+            URI base = URI.create(properties.getAppUrl());
+            boolean loopback = "localhost".equalsIgnoreCase(base.getHost()) || "127.0.0.1".equals(base.getHost());
+            if (base.getHost() != null && base.getUserInfo() == null
+                    && ("https".equalsIgnoreCase(base.getScheme()) || (loopback && "http".equalsIgnoreCase(base.getScheme())))) {
+                return base.resolve("/book/" + bookingId + "/payment");
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Use the local result page if the configured frontend origin is invalid.
+        }
+        return null;
+    }
+
+    private ResponseEntity<String> returnPage(HttpStatus status, String message) {
+        return ResponseEntity.status(status).contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
+                .cacheControl(CacheControl.noStore()).body("""
+                        <!doctype html>
+                        <html lang="vi"><meta charset="utf-8"><title>Thanh toán LuxStay</title>
+                        <main><h1>%s</h1><p>Quay lại ứng dụng LuxStay để xem trạng thái đặt phòng.</p></main>
+                        </html>
+                        """.formatted(message));
     }
 
     /**
@@ -64,6 +105,12 @@ public class PaymentController {
     @GetMapping("/vnpay/ipn")
     public VnpayIpnResponse handleIpn(@RequestParam Map<String, String> allParams) {
         return paymentService.handleIpn(allParams);
+    }
+
+    @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN') and @hotelAccess.booking(principal, #bookingId)")
+    @GetMapping("/bookings/{bookingId}")
+    public java.util.List<PaymentResponse> listForBooking(@PathVariable Long bookingId) {
+        return paymentService.listForBooking(bookingId);
     }
 
     @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN')")

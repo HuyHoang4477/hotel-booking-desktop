@@ -94,56 +94,12 @@ Qua proxy đạt throughput thấp hơn backend trực tiếp trong các lượt
 
 Không tăng Hikari pool, thread count hay thêm Redis cache chỉ dựa vào các con số trên. Cache tồn phòng cần thiết kế độ cũ dữ liệu; thao tác giữ phòng vẫn phải kiểm tra tồn và bảo vệ đồng thời tại nơi ghi dữ liệu.
 
-## 7. Chạy lại trên máy này
+## 7. Đo phiên bản LuxStay Desktop hiện tại
 
-Yêu cầu Node.js, backend tại 8080 và frontend production tại 3000. Kiểm tra đúng DB trước khi chạy; ngày tìm phòng phải còn hợp lệ và có dữ liệu. Script hiện cố định ngày 10–12/11/2026: sửa hai ngày trong `paths` khi cần.
+Các số liệu phía trên là số đo lịch sử của nền tảng trước khi đóng gói Desktop. Để đo phiên bản hiện tại, khởi động backend từ thư mục `backend/` theo [README backend](../README.md), hoặc chạy Docker Compose từ gốc repo. Dùng cơ sở dữ liệu thử nghiệm và chọn ngày còn dữ liệu tồn.
 
-Terminal backend tại thư mục gốc:
+Đo trực tiếp các API Spring Boot và, nếu cần, đo qua runtime Next.js standalone của Desktop như một lượt riêng. Ghi rõ commit, môi trường, endpoint, dữ liệu, thời gian, số luồng, tỷ lệ lỗi và percentile. Công cụ phát tải dùng trong báo cáo lịch sử thuộc bộ đo cũ. Dùng môi trường staging khi cần ước tính năng lực triển khai.
 
-```powershell
-mvn spring-boot:run
-```
-
-Terminal frontend riêng:
-
-```powershell
-cd D:\hotel-booking\hotel-booking-frontend
-npm run build
-npm run start
-```
-
-Terminal phát tải tại `D:\hotel-booking`, chờ build xong trước khi đo:
-
-```powershell
-$env:LOAD_BASE='http://127.0.0.1:8080'
-$env:LOAD_PREFIX='/api'
-$env:LOAD_LEVELS='1,5,10,20,40,80'
-$env:LOAD_SECONDS='20'
-$env:LOAD_OUTPUT='performance-backend-rerun.json'
-node performance-test.mjs
-```
-
-Sau khi lượt trên hoàn tất, đo qua Next.js:
-
-```powershell
-$env:LOAD_BASE='http://127.0.0.1:3000'
-$env:LOAD_PREFIX='/api/backend'
-$env:LOAD_OUTPUT='performance-proxy-rerun.json'
-node performance-test.mjs
-```
-
-Kiểm tra mức 100 riêng:
-
-```powershell
-$env:LOAD_LEVELS='100'
-$env:LOAD_SECONDS='60'
-$env:LOAD_OUTPUT='performance-proxy-100-rerun.json'
-node performance-test.mjs
-```
-
-Đọc trường `stages[].pass`, `errorRate`, `latencyMs.p95`, `stopReason` trong JSON; không chỉ nhìn exit code. Tên output trùng sẽ ghi đè kết quả cũ. Dùng Ctrl+C để ngừng khi cần; ngắt cưỡng bức có thể chưa lưu báo cáo hoàn chỉnh.
-
-Script giới hạn localhost HTTP, tối đa 100 worker và 60 giây/stage. Không chạy đồng thời hai bộ phát tải nếu muốn so sánh từng đường đi độc lập.
 
 ## 8. Để xác định công suất production
 

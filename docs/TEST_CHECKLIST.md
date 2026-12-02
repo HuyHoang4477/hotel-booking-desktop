@@ -38,12 +38,14 @@ Ghi kết quả vào cột cuối: ✅ đạt / ❌ lỗi (mô tả) .
 | B6 | Đặt phòng, thanh toán | Danh sách đúng | |
 | B7 | Báo cáo công suất | Có số liệu theo khoảng ngày | |
 | B8 | Khách đăng nhập thử vào `/admin` | Bị chặn | |
+| B9 | Báo cáo doanh thu, chọn khách sạn, kỳ và khoảng ngày | Đã thu, đã hoàn và thu ròng khớp giao dịch thành công theo ngày Việt Nam | |
+| B10 | Xuất CSV và PDF cho từng loại báo cáo | Mở được tệp, đúng khách sạn, kỳ, khoảng ngày và số liệu | |
 
 ## C. Lễ tân (STAFF)
 | # | Bước | Kỳ vọng | KQ |
 |---|---|---|---|
 | C1 | Đăng nhập STAFF vừa tạo | Vào `/staff` | |
-| C2 | Walk-in | Tạo booking, tồn phòng giảm | |
+| C2 | Tạo đơn tại quầy bằng email tài khoản khách | Đơn được xác nhận, tồn phòng giảm, thông báo xác nhận vào hàng đợi | |
 | C3 | Check-in một booking | Trạng thái CHECKED_IN | |
 | C4 | Check-out | Trạng thái CHECKED_OUT | |
 | C5 | Đổi trạng thái phòng | Cập nhật | |
@@ -69,4 +71,4 @@ Ghi kết quả vào cột cuối: ✅ đạt / ❌ lỗi (mô tả) .
 | Module 1: sửa hồ sơ, đổi mật khẩu, token cũ bị thu hồi (access 403, refresh 401), khóa sau 5 lần sai (429) | ✅ |
 | `mvn test` | ✅ 81 test đạt |
 
-Chưa kiểm tra bằng giao diện: toàn bộ bảng A đến D ở trên.
+Smoke test Electron với backend mô phỏng đã kiểm tra đăng nhập ba vai trò, đặt tại quầy bằng email, xuất CSV, kết xuất PDF và phục hồi kết nối. Các cột kết quả ở trên dành cho nghiệm thu giao diện với backend triển khai.

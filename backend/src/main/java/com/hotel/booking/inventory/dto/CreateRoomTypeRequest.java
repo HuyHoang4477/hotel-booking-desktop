@@ -37,4 +37,5 @@ public class CreateRoomTypeRequest {
     private BigDecimal basePricePerNight;
 
     private String imageUrl;
+    private java.util.Set<@NotNull Long> amenityIds;
 }
