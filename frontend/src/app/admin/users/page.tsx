@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { adminUserApi, hotelApi } from "@/lib/api/endpoints";
 import type { UserResponse, HotelResponse, CreateStaffRequest } from "@/lib/api/types";
 
@@ -19,7 +19,7 @@ export default function AdminUsersPage() {
 
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
-    const load = async () => {
+    const load = useCallback(async () => {
         setLoading(true);
         try {
             const [uData, hData] = await Promise.all([
@@ -28,8 +28,8 @@ export default function AdminUsersPage() {
             ]);
             setUsers(uData); setHotels(hData);
         } finally { setLoading(false); }
-    };
-    useEffect(() => { load(); }, [filterRole]);
+    }, [filterRole]);
+    useEffect(() => { void load(); }, [load]);
 
     const handleCreateStaff = async (e: React.FormEvent) => {
         e.preventDefault(); setSaving(true);

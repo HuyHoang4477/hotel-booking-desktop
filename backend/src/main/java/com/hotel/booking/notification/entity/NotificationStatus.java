@@ -1,6 +1,10 @@
 package com.hotel.booking.notification.entity;
 
 public enum NotificationStatus {
+    PENDING,
     SENT,
-    FAILED
+    ACCEPTED,
+    FAILED,
+    SKIPPED,
+    UNVERIFIED
 }

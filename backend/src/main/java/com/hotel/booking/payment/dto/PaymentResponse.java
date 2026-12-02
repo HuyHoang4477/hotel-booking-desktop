@@ -15,6 +15,10 @@ public class PaymentResponse {
     private final String status;
     private final String transactionRef;
     private final Instant paidAt;
+    private final BigDecimal refundAmount;
+    private final String refundStatus;
+    private final String refundReference;
+    private final Instant refundedAt;
 
     public PaymentResponse(Payment payment) {
         this.id = payment.getId();
@@ -25,5 +29,9 @@ public class PaymentResponse {
         this.status = payment.getStatus().name();
         this.transactionRef = payment.getTransactionRef();
         this.paidAt = payment.getPaidAt();
+        this.refundAmount = payment.getRefundAmount();
+        this.refundStatus = payment.getRefundStatus() == null ? null : payment.getRefundStatus().name();
+        this.refundReference = payment.getRefundReference();
+        this.refundedAt = payment.getRefundedAt();
     }
 }

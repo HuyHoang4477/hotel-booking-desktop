@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { availabilityApi } from "@/lib/api/endpoints";
 
 interface SearchFormProps {
     defaultCheckIn?: string;
@@ -9,20 +10,19 @@ interface SearchFormProps {
     defaultGuests?: number;
     defaultRooms?: number;
     defaultHotelId?: string;
+    filters?: { minPrice: string; maxPrice: string; amenityIds: string };
     compact?: boolean;
     className?: string;
 }
 
-function getDefaultDates() {
-    const today = new Date();
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const dayAfter = new Date(today);
-    dayAfter.setDate(dayAfter.getDate() + 2);
-    return {
-        checkIn: tomorrow.toISOString().split("T")[0],
-        checkOut: dayAfter.toISOString().split("T")[0],
-    };
+const hotelDateFormat = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
+function addDays(date: string, days: number) {
+    const result = new Date(date);
+    result.setUTCDate(result.getUTCDate() + days);
+    return result.toISOString().slice(0, 10);
 }
 
 export function SearchForm({
@@ -31,16 +31,32 @@ export function SearchForm({
     defaultGuests,
     defaultRooms,
     defaultHotelId,
+    filters,
     compact = false,
     className = "",
 }: SearchFormProps) {
     const router = useRouter();
-    const defaults = getDefaultDates();
-
-    const [checkIn, setCheckIn] = useState(defaultCheckIn || defaults.checkIn);
-    const [checkOut, setCheckOut] = useState(defaultCheckOut || defaults.checkOut);
+    const today = hotelDateFormat.format(new Date());
+    const [checkIn, setCheckIn] = useState(defaultCheckIn || addDays(today, 1));
+    const [checkOut, setCheckOut] = useState(defaultCheckOut || addDays(today, 2));
     const [guests, setGuests] = useState(defaultGuests || 2);
     const [rooms, setRooms] = useState(defaultRooms || 1);
+
+    const [amenities, setAmenities] = useState<{ id: number; name: string }[]>([]);
+    const [amenitiesError, setAmenitiesError] = useState(false);
+    const [selectedAmenities, setSelectedAmenities] = useState(filters?.amenityIds.split(",").filter(Boolean) ?? []);
+    const showFilters = filters !== undefined;
+
+    useEffect(() => {
+        if (!showFilters) return;
+        let active = true;
+        availabilityApi.amenities().then(items => {
+            if (active) setAmenities(items);
+        }).catch(() => {
+            if (active) setAmenitiesError(true);
+        });
+        return () => { active = false; };
+    }, [showFilters]);
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
@@ -51,10 +67,16 @@ export function SearchForm({
             rooms: String(rooms),
         });
         if (defaultHotelId) params.set("hotelId", defaultHotelId);
+        if (showFilters) {
+            const fields = new FormData(e.currentTarget as HTMLFormElement);
+            for (const key of ["minPrice", "maxPrice"]) {
+                const value = fields.get(key);
+                if (typeof value === "string" && value) params.set(key, value);
+            }
+            if (selectedAmenities.length) params.set("amenityIds", selectedAmenities.join(","));
+        }
         router.push(`/search?${params.toString()}`);
     };
-
-    const today = new Date().toISOString().split("T")[0];
 
     if (compact) {
         return (
@@ -86,10 +108,8 @@ export function SearchForm({
                         value={checkIn}
                         onChange={(e) => {
                             setCheckIn(e.target.value);
-                            if (e.target.value >= checkOut) {
-                                const nextDay = new Date(e.target.value);
-                                nextDay.setDate(nextDay.getDate() + 1);
-                                setCheckOut(nextDay.toISOString().split("T")[0]);
+                            if (e.target.value && e.target.value >= checkOut) {
+                                setCheckOut(addDays(e.target.value, 1));
                             }
                         }}
                         min={today}
@@ -109,7 +129,7 @@ export function SearchForm({
                     />
                 </div>
                 <div>
-                    <label className="label text-navy-800">Số khách</label>
+                    <label className="label text-navy-800">Khách mỗi phòng</label>
                     <input
                         type="number"
                         value={guests}
@@ -141,6 +161,38 @@ export function SearchForm({
                     </button>
                 </div>
             </div>
+            {filters && (
+                <fieldset className="mt-4 space-y-3 border-t pt-4">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="label">
+                            Giá tối thiểu mỗi đêm (VND)
+                            <input type="number" name="minPrice" className="input" min={0} defaultValue={filters.minPrice} />
+                        </label>
+                        <label className="label">
+                            Giá tối đa mỗi đêm (VND)
+                            <input type="number" name="maxPrice" className="input" min={0} defaultValue={filters.maxPrice} />
+                        </label>
+                    </div>
+                    <fieldset>
+                        <legend className="label">Tiện nghi</legend>
+                        <div className="flex flex-wrap gap-x-4 gap-y-2">
+                            {amenities.map(amenity => {
+                                const id = String(amenity.id);
+                                return (
+                                    <label key={id} className="flex items-center gap-2 text-sm">
+                                        <input type="checkbox" checked={selectedAmenities.includes(id)}
+                                            onChange={e => setSelectedAmenities(e.target.checked
+                                                ? [...selectedAmenities, id]
+                                                : selectedAmenities.filter(selected => selected !== id))} />
+                                        {amenity.name}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        {amenitiesError && <p role="alert" className="text-sm text-red-600">Không tải được danh sách tiện nghi.</p>}
+                    </fieldset>
+                </fieldset>
+            )}
         </form>
     );
 }

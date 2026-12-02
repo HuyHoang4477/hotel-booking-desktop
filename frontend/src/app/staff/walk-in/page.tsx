@@ -3,57 +3,73 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { bookingApi, roomTypeApi } from "@/lib/api/endpoints";
-import type { RoomTypeResponse, WalkInBookingRequest } from "@/lib/api/types";
+import type { RoomTypeResponse } from "@/lib/api/types";
+
+const hotelDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
 
 export default function StaffWalkInPage() {
-    const { user } = useAuth();
+    const { user, loading: sessionLoading } = useAuth();
+    const assignedHotelId = user?.assignedHotelId;
     const [roomTypes, setRoomTypes] = useState<RoomTypeResponse[]>([]);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [success, setSuccess] = useState("");
+    const [error, setError] = useState("");
+    const [roomLoadError, setRoomLoadError] = useState("");
 
-    const [form, setForm] = useState({
+    const [form, setForm] = useState(() => ({
         roomTypeId: 0,
-        checkIn: new Date().toISOString().slice(0, 10),
-        checkOut: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+        checkIn: hotelDate.format(),
+        checkOut: hotelDate.format(Date.now() + 86400000),
         guestCount: 1,
-        guestUserId: 0,
-    });
-
-    const token = ""; // HttpOnly session is attached by the Next.js API proxy.
+        guestEmail: "",
+    }));
 
     useEffect(() => {
-        if (user?.assignedHotelId) {
-            roomTypeApi.list(user.assignedHotelId).then((data) => {
-                setRoomTypes(data);
-                if (data.length > 0) setForm(f => ({ ...f, roomTypeId: data[0].id }));
-            }).finally(() => setLoading(false));
-        }
-    }, [user]);
+        if (!assignedHotelId) return;
+        let active = true;
+        setLoading(true);
+        setRoomLoadError("");
+        roomTypeApi.list(assignedHotelId).then(data => {
+            if (!active) return;
+            setRoomTypes(data);
+            setForm(f => ({ ...f, roomTypeId: data[0]?.id ?? 0 }));
+        }).catch(err => {
+            if (active) setRoomLoadError(err instanceof Error ? err.message : "Không tải được loại phòng.");
+        }).finally(() => {
+            if (active) setLoading(false);
+        });
+        return () => { active = false; };
+    }, [assignedHotelId]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setSubmitting(true); setSuccess("");
+        setSubmitting(true);
+        setSuccess("");
+        setError("");
         try {
-            const result = await bookingApi.walkIn(form as WalkInBookingRequest, token);
-            setSuccess(`Walk-in thành công! Mã booking: ${result.code}`);
+            const result = await bookingApi.walkIn({ ...form, guestEmail: form.guestEmail.trim() }, "");
+            setSuccess(`Đã đặt phòng tại quầy. Mã đặt phòng ${result.code}.`);
+            setForm(f => ({ ...f, guestEmail: "" }));
         } catch (err) {
-            console.error(err);
-            setSuccess("Lỗi khi tạo walk-in booking");
+            setError(err instanceof Error ? err.message : "Không tạo được đơn đặt phòng.");
         } finally { setSubmitting(false); }
     };
 
     const formatVND = (v: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(v);
 
-    if (loading) return <div className="h-64 skeleton rounded-lg" />;
+    if (sessionLoading || (assignedHotelId && loading)) return <div className="h-64 skeleton rounded-lg" />;
 
     return (
         <div className="space-y-6">
             <div>
-                <h1 className="text-2xl font-bold text-navy-900">Walk-in Booking</h1>
-                <p className="mt-1 text-sm text-gray-500">Tạo booking tại quầy cho khách đến trực tiếp</p>
+                <h1 className="text-2xl font-bold text-navy-900">Đặt phòng tại quầy</h1>
             </div>
 
+            {!assignedHotelId ? <p role="status">Tài khoản lễ tân chưa được gán khách sạn.</p>
+                : roomLoadError ? <p role="alert">{roomLoadError}</p>
+                : roomTypes.length === 0 ? <p role="status">Khách sạn chưa có loại phòng đang hoạt động.</p>
+                :
             <div className="card-static max-w-lg p-6">
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
@@ -76,28 +92,28 @@ export default function StaffWalkInPage() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className="label">Số khách *</label>
-                            <input type="number" className="input" min={1} max={20} value={form.guestCount} onChange={(e) => setForm({...form, guestCount: Number(e.target.value)})} required />
-                        </div>
-                        <div>
-                            <label className="label">Guest User ID *</label>
-                            <input type="number" className="input" min={1} value={form.guestUserId || ""} onChange={(e) => setForm({...form, guestUserId: Number(e.target.value)})} required placeholder="ID tài khoản khách" />
-                        </div>
-                    </div>
+                    <label className="block">
+                        <span className="label">Số khách *</span>
+                        <input type="number" className="input" min={1} max={20} value={form.guestCount} onChange={(e) => setForm({...form, guestCount: Number(e.target.value)})} required />
+                    </label>
+                    <label className="block">
+                        <span className="label">Email tài khoản khách *</span>
+                        <input type="email" className="input" maxLength={254} value={form.guestEmail}
+                            onChange={e => setForm({ ...form, guestEmail: e.target.value })} required />
+                    </label>
 
                     {success && (
-                        <div className={`rounded-lg p-3 text-sm ${success.includes("thành công") ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
+                        <div role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
                             {success}
                         </div>
                     )}
+                    {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
                     <button type="submit" disabled={submitting} className="btn-primary w-full">
-                        {submitting ? "Đang xử lý..." : "🚶 Tạo Walk-in Booking"}
+                        {submitting ? "Đang tạo đơn…" : "Tạo đơn đặt phòng"}
                     </button>
                 </form>
-            </div>
+            </div>}
         </div>
     );
 }

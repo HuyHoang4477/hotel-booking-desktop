@@ -1,12 +1,12 @@
-# Hướng dẫn deploy an toàn — Hotel Booking
+# Triển khai backend LuxStay Desktop
 
-Ngày: 31/10/2026. Đây là hướng dẫn và các cấu hình đề xuất; chưa triển khai lên Internet, chưa tự sửa cấu hình production.
+Cập nhật ngày 02/12/2026. Profile `production` áp dụng cấu hình khởi động và SMTP của bản triển khai.
 
 ## 1. Những điểm cần xử lý trước khi public
 
 - Compose hiện publish PostgreSQL 5432, Redis 6379 và app 8080 ra mọi interface. Production phải bỏ publish DB/Redis, chỉ cho container trong private network truy cập. Nếu quản trị qua SSH tunnel thì bind loopback, không bind 0.0.0.0.
-- JWT có giá trị mặc định trong application.yml; profile docker có mật khẩu DB dự phòng. Production phải cung cấp secret riêng, loại fallback và fail fast khi thiếu. Không dùng user superuser cho app runtime.
-- Health đang public và show-details=always. Đặt show-details=never; metrics/info cần mạng riêng hoặc quyền quản trị. Không đưa toàn bộ /actuator ra Internet.
+- Backend yêu cầu `JWT_SECRET` riêng, tối thiểu 32 byte, kể cả khi chạy cục bộ. Dùng tài khoản PostgreSQL dành riêng cho tiến trình backend.
+- Profile `production` công bố health với thông tin tối thiểu. Proxy chỉ công bố readiness khi chính sách truy cập cần endpoint này.
 - VNPay đang cấu hình URL Sandbox. Muốn thanh toán thật cần merchant production, override URL gateway đúng môi trường, IPN HTTPS và kiểm thử đối soát/hoàn tiền. Không đổi mỗi secret rồi giả định Sandbox trở thành production.
 - Production Dockerfile bỏ qua test khi build. Pipeline phải chạy mvn verify trước khi tạo image.
 - Dự án chưa chứng minh đầy đủ refresh rotation, OTP nguyên tử, rate limiting, callback muộn và mọi API authorization. Kiểm thử các phần này trước khi nhận khách/thanh toán thật.
@@ -14,13 +14,11 @@ Ngày: 31/10/2026. Đây là hướng dẫn và các cấu hình đề xuất; c
 
 ## 2. Mô hình triển khai ban đầu
 
-Internet -> HTTPS reverse proxy -> Next.js production
-
-Next.js -> Spring Boot qua private network
-
-Spring Boot -> PostgreSQL, Redis qua private network
-
-VNPay -> đường dẫn IPN HTTPS được reverse proxy chuyển đúng tới backend
+```text
+LuxStay Desktop (Electron + Next.js loopback) -> HTTPS reverse proxy -> Spring Boot
+VNPay -> HTTPS /api/payments/vnpay/ipn -> Spring Boot
+Spring Boot -> PostgreSQL, Redis và SMTP giao dịch
+```
 
 Chỉ public 80/443. SSH giới hạn IP hoặc VPN. Không công khai Docker socket, Redis, DB, cổng dev hoặc endpoint debug. Với Docker, kiểm tra port publishing thực tế; không chỉ dựa vào firewall host. [Docker: publishing ports](https://docs.docker.com/get-started/docker-concepts/running-containers/publishing-ports/).
 
@@ -30,7 +28,7 @@ Một VPS có thể phù hợp giai đoạn thử nghiệm; chưa có benchmark 
 
 1. Chọn commit/tag cụ thể; ghi version vào báo cáo triển khai.
 2. Chạy mvn verify trên CI có Docker. Kiểm tra report, không bỏ qua integration test.
-3. Frontend: chọn duy nhất lockfile/package manager. Nếu dùng npm, chạy npm ci rồi npm run build, không npm install tùy phiên bản lúc release.
+3. Dùng hai lockfile npm qua `npm ci` và `npm --prefix frontend ci`. Chạy CI và tạo bộ cài theo [hướng dẫn phát hành Windows](../../docs/WINDOWS_RELEASE.md).
 4. Scan dependency, image và secret; rà soát kết quả thay vì tự chạy audit fix --force.
 5. Build image một lần, tag theo commit và lưu digest. Triển khai đúng image đã test, giữ image cũ để rollback.
 6. Chuẩn bị staging riêng, DB/secret/domain riêng, không dùng dữ liệu cá nhân thật và không gửi email hàng loạt tới khách.
@@ -46,7 +44,11 @@ SPRING_DATASOURCE_USERNAME=hotel_app
 SPRING_DATASOURCE_PASSWORD=<runtime-db-secret>
 SPRING_DATA_REDIS_HOST=redis
 SPRING_DATA_REDIS_PORT=6379
-JWT_SECRET=<random-secret-with-sufficient-entropy>
+JWT_SECRET=<random-secret-at-least-32-bytes>
+SMTP_HOST=smtp.transactional-provider.example
+SMTP_PORT=587
+SMTP_USERNAME=<provider-username>
+SMTP_PASSWORD=<provider-password>
 CORS_ALLOWED_ORIGINS=https://your-domain.example
 MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS=never
 MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health
@@ -54,7 +56,7 @@ SERVER_SHUTDOWN=graceful
 SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE=30s
 ```
 
-Chưa có application-production.yml: đặt profile không tự tạo các cấu hình bảo vệ; phải thêm file/biến đúng trước deployment. Nếu dùng đồng thời docker profile, kiểm tra thứ tự override bằng smoke test.
+Khi dùng Docker Compose, đặt `BACKEND_PROFILES=docker,production` và dùng các biến `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` trong `.env`. Profile production bắt buộc SMTP giao dịch có STARTTLS. Đặt `ADMIN_EMAIL` và `ADMIN_PASSWORD` để khởi tạo tài khoản quản trị lần đầu.
 
 Không commit file secret; hạn chế quyền filesystem; luân chuyển bí mật từng môi trường. Redis production cần ACL/password phù hợp và network riêng; chỉ đặt REDIS_PASSWORD phía app mà không cấu hình server Redis thì kết nối sẽ lỗi.
 
@@ -72,17 +74,12 @@ Không tắt Flyway trước khi đã có migration job thay thế. Vấn đề 
 
 Migration đã áp dụng phải bất biến. Muốn thay đổi hãy thêm version mới. Dùng expand/contract cho thay đổi lớn để app cũ/mới cùng hoạt động trong giai đoạn chuyển tiếp.
 
-## 6. Reverse proxy và Next.js
+## 6. Reverse proxy và ứng dụng desktop
 
-Next.js nên chạy production build phía sau reverse proxy; tài liệu chính thức cũng khuyến nghị mô hình này. [Next.js self-hosting](https://nextjs.org/docs/app/guides/self-hosting).
-
-- Dùng npm run start/production container, không npm run dev.
-- Reverse proxy tự cấp/gia hạn TLS, giới hạn body size, timeout và rate limit theo endpoint. Không áp rate limit tùy tiện khiến VNPay IPN bị chặn.
-- Giữ Host, X-Forwarded-Proto và proxy headers nhất quán; chỉ tin header do proxy kiểm soát. Kiểm tra Origin validation trên Next API proxy khi qua HTTPS, không vô hiệu hóa bảo vệ chỉ để request chạy được.
-- Cookie Secure phải bật khi production; kiểm tra login/logout, hết hạn token và refresh qua domain HTTPS thật.
-- Code API_BASE_URL đang dùng NEXT_PUBLIC_API_URL. Giá trị NEXT_PUBLIC có thể được nhúng lúc build; phải cấu hình chính xác trước build. Hướng tốt hơn là server-only BACKEND_API_URL cho private URL rồi xác minh mọi caller. Hiện chưa tự thay code này.
-- Nếu chạy trên nhiều container, localhost:8080 trong container Next không phải backend; dùng tên service/private DNS.
-- Kiểm tra đường VNPay /api/payments/vnpay/ipn được proxy đến Spring Boot; phần còn lại có thể qua Next. Return URL hiện trả JSON, nên cần hoàn thiện UX trả về trước mở cho khách.
+- Dùng TLS cho origin backend mà Electron truy cập. Trong LuxStay Desktop, mở **Cài đặt kết nối** và nhập đúng origin HTTPS.
+- Proxy chuyển các API nghiệp vụ tới Spring Boot. Đặt Return URL và đăng ký IPN riêng theo [hướng dẫn VNPay](../../docs/PAYMENT_NOTIFICATION_SETUP.md).
+- Tiến trình Next.js của Electron chạy loopback trên máy khách. `HOTEL_API_URL` là biến runtime phía server Next.js để chọn backend.
+- Giới hạn kích thước request theo nghiệp vụ. Điểm tải ảnh cần chấp nhận multipart đến 3 MB.
 
 ## 7. Smoke test staging và production
 

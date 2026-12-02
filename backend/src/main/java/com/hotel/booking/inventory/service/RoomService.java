@@ -1,6 +1,7 @@
 package com.hotel.booking.inventory.service;
 
 import com.hotel.booking.availability.service.AvailabilityService;
+import com.hotel.booking.common.exception.ConflictException;
 import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.inventory.dto.CreateRoomRequest;
 import com.hotel.booking.inventory.dto.UpdateRoomRequest;
@@ -28,7 +29,7 @@ public class RoomService {
 
     @Transactional
     public Room create(CreateRoomRequest request) {
-        RoomType roomType = roomTypeService.findById(request.getRoomTypeId());
+        RoomType roomType = roomTypeService.lockActive(request.getRoomTypeId());
 
         Room room = Room.builder()
                 .roomType(roomType)
@@ -47,7 +48,8 @@ public class RoomService {
 
     @Transactional
     public Room update(Long id, UpdateRoomRequest request) {
-        Room room = findById(id);
+        Room room = roomRepository.lockActiveById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Room", id));
         room.setRoomNumber(request.getRoomNumber().trim());
         room.setFloor(request.getFloor());
         return roomRepository.save(room);
@@ -55,19 +57,32 @@ public class RoomService {
 
     @Transactional
     public Room updateStatus(Long id, RoomStatus status) {
-        Room room = findById(id);
+        Room room = roomRepository.lockActiveById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Room", id));
         room.setStatus(status);
         return roomRepository.save(room);
     }
 
+    @Transactional
+    public void delete(Long id) {
+        Room room = roomRepository.lockActiveById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Room", id));
+        roomTypeService.lockActive(room.getRoomType().getId());
+        if (room.getStatus() == RoomStatus.OCCUPIED) {
+            throw new ConflictException("Phòng đang có khách.");
+        }
+        room.setActive(false);
+        availabilityService.syncCapacityForRoomType(room.getRoomType().getId());
+    }
+
     @Transactional(readOnly = true)
     public List<Room> findByRoomType(Long roomTypeId) {
-        return roomRepository.findByRoomTypeId(roomTypeId);
+        return roomRepository.findByRoomTypeIdAndActiveTrue(roomTypeId);
     }
 
     @Transactional(readOnly = true)
     public Room findById(Long id) {
-        return roomRepository.findById(id)
+        return roomRepository.findById(id).filter(Room::isActive)
                 .orElseThrow(() -> new ResourceNotFoundException("Room", id));
     }
 }

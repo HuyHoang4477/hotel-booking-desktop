@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { adminPaymentApi } from "@/lib/api/endpoints";
+import { RefundSummary } from "@/components/RefundSummary";
 import type { PaymentResponse } from "@/lib/api/types";
 
 const METHOD_LABELS: Record<string, string> = { VNPAY: "VNPay", MOMO: "MoMo", CASH: "Tiền mặt" };
@@ -12,20 +13,50 @@ export default function AdminPaymentsPage() {
     const [payments, setPayments] = useState<PaymentResponse[]>([]);
     const [loading, setLoading] = useState(true);
 
-    const token = ""; // HttpOnly session is attached by the Next.js API proxy.
+    const [error, setError] = useState("");
+    const [editingId, setEditingId] = useState<number | null>(null);
+    const [saving, setSaving] = useState(false);
 
-    useEffect(() => {
-        adminPaymentApi.list(token).then(setPayments).finally(() => setLoading(false));
+    const load = useCallback(async () => {
+        setLoading(true);
+        setError("");
+        try {
+            setPayments(await adminPaymentApi.list(""));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể tải giao dịch.");
+        } finally {
+            setLoading(false);
+        }
     }, []);
+
+    useEffect(() => { void load(); }, [load]);
+
+    async function reconcile(event: FormEvent<HTMLFormElement>, id: number) {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        setSaving(true);
+        setError("");
+        try {
+            const updated = await adminPaymentApi.reconcileRefund(id, Number(fields.get("amount")), String(fields.get("reference")));
+            setPayments(current => current.map(payment => payment.id === id ? updated : payment));
+            setEditingId(null);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể ghi nhận đối soát.");
+        } finally {
+            setSaving(false);
+        }
+    }
 
     const formatVND = (v: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(v);
 
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-bold text-navy-900">Quản lý Thanh toán</h1>
-                <p className="mt-1 text-sm text-gray-500">{payments.length} giao dịch</p>
+            <div className="flex items-center justify-between gap-4">
+                <div><h1 className="text-2xl font-bold text-navy-900">Quản lý Thanh toán</h1>
+                <p className="mt-1 text-sm text-gray-500">{payments.length} giao dịch</p></div>
+                <button type="button" onClick={() => void load()} disabled={loading || saving} className="btn-secondary">Làm mới</button>
             </div>
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
             {loading ? (
                 <div className="space-y-3">{[...Array(5)].map((_, i) => <div key={i} className="h-16 skeleton rounded-lg" />)}</div>
@@ -40,6 +71,7 @@ export default function AdminPaymentsPage() {
                                 <th className="px-4 py-3 text-center font-medium text-gray-500">Phương thức</th>
                                 <th className="px-4 py-3 text-center font-medium text-gray-500">Trạng thái</th>
                                 <th className="px-4 py-3 text-left font-medium text-gray-500">Mã GD</th>
+                                <th className="px-4 py-3 text-left font-medium text-gray-500">Hoàn tiền</th>
                                 <th className="px-4 py-3 text-left font-medium text-gray-500">Thời gian</th>
                             </tr>
                         </thead>
@@ -52,6 +84,24 @@ export default function AdminPaymentsPage() {
                                     <td className="px-4 py-3 text-center">{METHOD_LABELS[p.method] ?? p.method}</td>
                                     <td className="px-4 py-3 text-center"><span className={`badge ${STATUS_BADGE[p.status]}`}>{STATUS_LABELS[p.status]}</span></td>
                                     <td className="px-4 py-3 font-mono text-xs text-gray-500 max-w-[120px] truncate">{p.transactionRef}</td>
+                                    <td className="px-4 py-3">
+                                        <RefundSummary payment={p} />
+                                        {p.refundStatus === "REVIEW" && (editingId === p.id ? (
+                                            <form onSubmit={e => void reconcile(e, p.id)} className="mt-2 space-y-2">
+                                                <label className="label">Số tiền VNPay đã hoàn
+                                                    <input className="input" name="amount" type="number" min="0.01" step="0.01" required />
+                                                </label>
+                                                <label className="label">Mã hoàn tiền trên VNPay
+                                                    <input className="input" name="reference" inputMode="numeric" pattern="[0-9]{1,15}" required />
+                                                </label>
+                                                <button className="btn-primary btn-sm" disabled={saving}>Ghi nhận đối soát</button>
+                                                <button type="button" className="btn-ghost btn-sm" disabled={saving} onClick={() => setEditingId(null)}>Đóng</button>
+                                            </form>
+                                        ) : (
+                                            <button type="button" className="btn-ghost btn-sm" disabled={saving}
+                                                onClick={() => setEditingId(p.id)}>Xác nhận đã hoàn trên VNPay</button>
+                                        ))}
+                                    </td>
                                     <td className="px-4 py-3 text-xs text-gray-500">{p.paidAt ? new Date(p.paidAt).toLocaleString("vi-VN") : "—"}</td>
                                 </tr>
                             ))}

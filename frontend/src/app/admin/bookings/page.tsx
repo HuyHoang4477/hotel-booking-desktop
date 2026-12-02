@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { BookingActions } from "@/components/BookingActions";
+import { useCallback, useEffect, useState } from "react";
 import { adminBookingApi, bookingApi, hotelApi } from "@/lib/api/endpoints";
 import type { BookingResponse, HotelResponse } from "@/lib/api/types";
 
@@ -31,7 +32,7 @@ export default function AdminBookingsPage() {
 
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
-    const load = async () => {
+    const load = useCallback(async () => {
         setLoading(true);
         try {
             const [bData, hData] = await Promise.all([
@@ -40,13 +41,12 @@ export default function AdminBookingsPage() {
             ]);
             setBookings(bData); setHotels(hData);
         } finally { setLoading(false); }
-    };
-    useEffect(() => { load(); }, [filterHotelId, filterStatus]);
+    }, [filterHotelId, filterStatus]);
+    useEffect(() => { void load(); }, [load]);
 
-    const handleAction = async (bookingId: number, action: "cancel" | "check-in" | "check-out") => {
+    const handleAction = async (bookingId: number, action: "check-in" | "check-out") => {
         try {
-            if (action === "cancel") await bookingApi.cancel(bookingId, token);
-            else if (action === "check-in") await bookingApi.checkIn(bookingId, token);
+            if (action === "check-in") await bookingApi.checkIn(bookingId, token);
             else if (action === "check-out") await bookingApi.checkOut(bookingId, token);
             await load();
         } catch (err) { console.error(err); }
@@ -110,9 +110,7 @@ export default function AdminBookingsPage() {
                                         {b.status === "CHECKED_IN" && (
                                             <button onClick={() => handleAction(b.id, "check-out")} className="btn-ghost btn-sm !text-blue-600">Check-out</button>
                                         )}
-                                        {(b.status === "PENDING_PAYMENT" || b.status === "CONFIRMED") && (
-                                            <button onClick={() => handleAction(b.id, "cancel")} className="btn-ghost btn-sm !text-red-500">Hủy</button>
-                                        )}
+                                        <BookingActions booking={b} onChange={load} />
                                     </td>
                                 </tr>
                             ))}

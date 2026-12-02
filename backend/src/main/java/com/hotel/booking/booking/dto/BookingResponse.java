@@ -18,6 +18,7 @@ public class BookingResponse {
     private final LocalDate checkOut;
     private final int guestCount;
     private final BigDecimal totalPrice;
+    private final BigDecimal cancellationFee;
     private final String status;
     private final Instant holdExpiresAt;
 
@@ -31,6 +32,7 @@ public class BookingResponse {
         this.checkOut = booking.getCheckOut();
         this.guestCount = booking.getGuestCount();
         this.totalPrice = booking.getTotalPrice();
+        this.cancellationFee = booking.getCancellationFee();
         this.status = booking.getStatus().name();
         this.holdExpiresAt = booking.getHoldExpiresAt();
     }

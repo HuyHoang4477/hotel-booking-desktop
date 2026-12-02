@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -29,7 +30,7 @@ export default function HotelDetailPage() {
     }, [id]);
 
     if (loading) return <PageLoading />;
-    if (!hotel) return <div className="page-container py-10 text-center text-gray-500">Không tìm thấy khách sạn</div>;
+    if (!hotel?.active) return <div className="page-container py-10 text-center text-gray-500">Không tìm thấy khách sạn</div>;
 
     const images = hotel.images && hotel.images.length > 0
         ? hotel.images
@@ -94,7 +95,7 @@ export default function HotelDetailPage() {
                                 subImages.length > 0 ? "md:col-span-2 md:row-span-2" : "md:col-span-4 md:row-span-2"
                             }`}
                         >
-                            <img
+                            <Image unoptimized width={960} height={640}
                                 src={mainImage.imageUrl}
                                 alt={mainImage.caption || hotel.name}
                                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -114,7 +115,7 @@ export default function HotelDetailPage() {
                                 onClick={() => setLightboxIndex(idx + 1)}
                                 className="group relative hidden cursor-pointer overflow-hidden bg-navy-950 md:block"
                             >
-                                <img
+                                <Image unoptimized width={960} height={640}
                                     src={img.imageUrl}
                                     alt={img.caption || `${hotel.name} ${idx + 2}`}
                                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -154,7 +155,7 @@ export default function HotelDetailPage() {
                             {/* Room Image */}
                             <div className="relative h-48 w-full overflow-hidden bg-navy-900">
                                 {rt.imageUrl ? (
-                                    <img
+                                    <Image unoptimized width={960} height={640}
                                         src={rt.imageUrl}
                                         alt={rt.name}
                                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
@@ -241,7 +242,7 @@ export default function HotelDetailPage() {
 
                     {/* Image & Caption Container */}
                     <div className="relative max-h-[85vh] max-w-5xl overflow-hidden rounded-2xl" onClick={(e) => e.stopPropagation()}>
-                        <img
+                        <Image unoptimized width={1440} height={960}
                             src={images[lightboxIndex].imageUrl}
                             alt={images[lightboxIndex].caption || hotel.name}
                             className="max-h-[75vh] w-auto max-w-full rounded-2xl object-contain shadow-2xl"
@@ -272,4 +273,3 @@ export default function HotelDetailPage() {
         </div>
     );
 }
-

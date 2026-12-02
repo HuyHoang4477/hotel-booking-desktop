@@ -72,6 +72,7 @@ export interface RoomTypeResponse {
     maxOccupancy: number;
     basePricePerNight: number;
     imageUrl?: string;
+    amenityIds?: number[];
 }
 
 export interface CreateRoomTypeRequest {
@@ -82,6 +83,7 @@ export interface CreateRoomTypeRequest {
     maxOccupancy: number;
     basePricePerNight: number;
     imageUrl?: string;
+    amenityIds?: number[];
 }
 
 export interface RoomResponse {
@@ -139,6 +141,7 @@ export interface BookingResponse {
     checkOut: string;
     guestCount: number;
     totalPrice: number;
+    cancellationFee?: number;
     status: BookingStatus;
     holdExpiresAt?: string; // ISO instant
 }
@@ -150,6 +153,8 @@ export interface CreatePaymentResponse {
     paymentUrl: string;
 }
 
+export type RefundStatus = "PENDING" | "PROCESSING" | "SUCCEEDED" | "REVIEW";
+
 export interface PaymentResponse {
     id: number;
     bookingId: number;
@@ -159,6 +164,10 @@ export interface PaymentResponse {
     status: "PENDING" | "SUCCESS" | "FAILED" | "REFUNDED";
     transactionRef: string;
     paidAt?: string;
+    refundStatus: RefundStatus | null;
+    refundAmount: number | null;
+    refundReference: string | null;
+    refundedAt: string | null;
 }
 
 // ---------- Admin Dashboard ----------
@@ -200,6 +209,17 @@ export interface OccupancyReportResponse {
     periods: OccupancyPeriod[];
 }
 
+export interface RevenueAmounts {
+    collected: number;
+    refunded: number;
+    net: number;
+}
+
+export interface RevenueReportResponse extends Omit<OccupancyReportResponse, "periods"> {
+    totals: RevenueAmounts;
+    periods: { periodLabel: string; amounts: RevenueAmounts }[];
+}
+
 // ---------- Loi ----------
 export interface ErrorResponse {
     timestamp: string;
@@ -225,6 +245,7 @@ export interface UpdateRoomTypeRequest {
     maxOccupancy: number;
     basePricePerNight: number;
     imageUrl?: string;
+    amenityIds?: number[];
 }
 
 export interface UpdateRoomRequest {
@@ -276,5 +297,6 @@ export interface WalkInBookingRequest {
     checkIn: string;
     checkOut: string;
     guestCount: number;
-    guestUserId: number;
+    guestUserId?: number;
+    guestEmail?: string;
 }

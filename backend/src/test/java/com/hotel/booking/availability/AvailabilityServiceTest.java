@@ -61,6 +61,7 @@ class AvailabilityServiceTest {
     @Mock private RoomAvailabilityRepository availabilityRepository;
     @Mock private RoomTypeRepository roomTypeRepository;
     @Mock private RoomRepository roomRepository;
+    @Mock private com.hotel.booking.inventory.repository.HotelRepository hotelRepository;
     @Mock private AvailabilityProperties availabilityProperties;
 
     @InjectMocks private AvailabilityService availabilityService;
@@ -81,7 +82,8 @@ class AvailabilityServiceTest {
         roomType.setId(10L);
 
         // Dat phong tu ngay 10 -> 12 (2 dem)
-        checkIn = LocalDate.now().plusDays(10);
+        org.mockito.Mockito.lenient().when(availabilityProperties.getInitHorizonDays()).thenReturn(365);
+        checkIn = AvailabilityService.today().plusDays(10);
         checkOut = LocalDate.now().plusDays(12);
     }
 
@@ -111,7 +113,7 @@ class AvailabilityServiceTest {
         @Test
         @DisplayName("checkIn o qua khu -> nem InvalidDateRangeException")
         void checkInQuaKhu() {
-            LocalDate yesterday = LocalDate.now().minusDays(1);
+            LocalDate yesterday = AvailabilityService.today().minusDays(1);
             assertThatThrownBy(() -> availabilityService.reserve(10L, yesterday, checkOut, 1))
                     .isInstanceOf(InvalidDateRangeException.class)
                     .hasMessageContaining("qua khu");
@@ -124,6 +126,13 @@ class AvailabilityServiceTest {
     @Nested
     @DisplayName("reserve() - Tru kho phong")
     class ReserveTests {
+        @BeforeEach
+        void lockInventory() {
+            when(roomTypeRepository.findById(10L)).thenReturn(Optional.of(roomType));
+            when(hotelRepository.lockActiveById(1L)).thenReturn(Optional.of(roomType.getHotel()));
+            when(roomTypeRepository.lockBookableById(10L)).thenReturn(Optional.of(roomType));
+        }
+
 
         /**
          * Tao danh sach RoomAvailability gia cho 2 ngay (checkIn va checkIn+1).

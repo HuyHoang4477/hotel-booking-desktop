@@ -1,22 +1,27 @@
 package com.hotel.booking.booking.controller;
 
 import com.hotel.booking.booking.dto.BookingResponse;
+import com.hotel.booking.booking.dto.CancellationQuote;
+import com.hotel.booking.booking.dto.ChangeBookingDatesRequest;
 import com.hotel.booking.booking.dto.HoldBookingRequest;
 import com.hotel.booking.booking.dto.WalkInBookingRequest;
 import com.hotel.booking.booking.service.BookingService;
 import com.hotel.booking.security.CustomUserPrincipal;
 import com.hotel.booking.user.entity.RoleName;
 import jakarta.validation.Valid;
+import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -50,10 +55,26 @@ public class BookingController {
 
     @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN') and @hotelAccess.booking(principal, #id)")
     @PostMapping("/{id}/cancel")
-    public BookingResponse cancel(@AuthenticationPrincipal CustomUserPrincipal principal, @PathVariable Long id) {
-        boolean isStaffOrAdmin = principal.getUser().getRole().getName() == RoleName.ROLE_STAFF
-                || principal.getUser().getRole().getName() == RoleName.ROLE_ADMIN;
-        return new BookingResponse(bookingService.cancel(id, principal.getUserId(), isStaffOrAdmin));
+    public BookingResponse cancel(@AuthenticationPrincipal CustomUserPrincipal principal, @PathVariable Long id,
+                                  @RequestParam(required = false) BigDecimal expectedFee) {
+        return new BookingResponse(bookingService.cancel(id, principal.getUserId(), isStaffOrAdmin(principal), expectedFee));
+    }
+
+    @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN') and @hotelAccess.booking(principal, #id)")
+    @GetMapping("/{id}/cancellation-quote")
+    public CancellationQuote quote(@AuthenticationPrincipal CustomUserPrincipal principal, @PathVariable Long id) {
+        return bookingService.cancellationQuote(id, principal.getUserId(), isStaffOrAdmin(principal));
+    }
+
+    @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN') and @hotelAccess.booking(principal, #id)")
+    @PatchMapping("/{id}/dates")
+    public BookingResponse changeDates(@AuthenticationPrincipal CustomUserPrincipal principal, @PathVariable Long id,
+                                       @Valid @RequestBody ChangeBookingDatesRequest request) {
+        return new BookingResponse(bookingService.changeDates(id, principal.getUserId(), isStaffOrAdmin(principal), request));
+    }
+
+    private boolean isStaffOrAdmin(CustomUserPrincipal principal) {
+        return principal.getUser().getRole().getName() != RoleName.ROLE_GUEST;
     }
 
     /** Staff/Admin check-in khach - chuyen CONFIRMED -> CHECKED_IN */
@@ -75,7 +96,8 @@ public class BookingController {
     @PostMapping("/walk-in")
     public ResponseEntity<BookingResponse> walkIn(@AuthenticationPrincipal CustomUserPrincipal principal,
                                                   @Valid @RequestBody WalkInBookingRequest request) {
-        var booking = bookingService.walkIn(request.toHoldRequest(), principal.getUserId(), request.getGuestUserId());
+        var booking = bookingService.walkIn(request.toHoldRequest(), principal.getUserId(),
+                request.getGuestUserId(), request.getGuestEmail());
         return ResponseEntity.status(HttpStatus.CREATED).body(new BookingResponse(booking));
     }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { hotelApi } from "@/lib/api/endpoints";
@@ -11,7 +12,7 @@ export default function HotelsPage() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        hotelApi.list().then(setHotels).catch(() => {}).finally(() => setLoading(false));
+        hotelApi.list().then(data => setHotels(data.filter(hotel => hotel.active))).catch(() => {}).finally(() => setLoading(false));
     }, []);
 
     return (
@@ -35,7 +36,7 @@ export default function HotelsPage() {
                                 <div className="relative h-56 w-full overflow-hidden bg-navy-900">
                                     {coverImg ? (
                                         <>
-                                            <img
+                                            <Image unoptimized width={960} height={640}
                                                 src={coverImg}
                                                 alt={hotel.name}
                                                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"

@@ -30,8 +30,8 @@ export default function StaffRoomsPage() {
         }
     }, [selectedRoomTypeId]);
 
-    const handleStatusChange = async (roomId: number, status: string) => {
-        await roomApi.updateStatus(roomId, { status: status as any }, token);
+    const handleStatusChange = async (roomId: number, status: RoomResponse["status"]) => {
+        await roomApi.updateStatus(roomId, { status: status }, token);
         if (selectedRoomTypeId) roomApi.listByRoomType(selectedRoomTypeId, token).then(setRooms);
     };
 
@@ -57,7 +57,7 @@ export default function StaffRoomsPage() {
                                 <span className={`badge ${STATUS_COLORS[room.status]}`}>{STATUS_LABELS[room.status]}</span>
                             </div>
                             <p className="text-xs text-gray-500 mb-3">Tầng {room.floor ?? "—"}</p>
-                            <select className="input !py-1.5 !text-xs" value={room.status} onChange={(e) => handleStatusChange(room.id, e.target.value)}>
+                            <select className="input !py-1.5 !text-xs" value={room.status} onChange={(e) => handleStatusChange(room.id, e.target.value as RoomResponse["status"])}>
                                 <option value="AVAILABLE">Trống</option>
                                 <option value="OCCUPIED">Có khách</option>
                                 <option value="CLEANING">Dọn phòng</option>

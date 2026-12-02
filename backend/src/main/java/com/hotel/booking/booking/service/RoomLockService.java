@@ -31,9 +31,14 @@ public class RoomLockService {
 
     /** @return true neu acquire thanh cong, false neu user nay da co 1 lock dang hoat dong cho cung slot */
     public boolean tryAcquire(Long roomTypeId, LocalDate checkIn, LocalDate checkOut, Long userId) {
+        return tryAcquire(roomTypeId, checkIn, checkOut, userId,
+                Duration.ofMinutes(bookingProperties.getHoldDurationMinutes()));
+    }
+
+    public boolean tryAcquire(Long roomTypeId, LocalDate checkIn, LocalDate checkOut, Long userId, Duration ttl) {
         String key = buildKey(roomTypeId, checkIn, checkOut, userId);
         Boolean success = redisTemplate.opsForValue().setIfAbsent(
-                key, "1", Duration.ofMinutes(bookingProperties.getHoldDurationMinutes()));
+                key, "1", ttl);
         return Boolean.TRUE.equals(success);
     }
 

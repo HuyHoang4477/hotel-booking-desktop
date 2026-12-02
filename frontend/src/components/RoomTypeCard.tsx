@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { AvailabilitySearchResponse } from "@/lib/api/types";
 import Link from "next/link";
 
@@ -23,7 +24,7 @@ export function RoomTypeCard({ room, checkIn, checkOut }: RoomTypeCardProps) {
             {/* Room Image */}
             <div className="relative h-48 w-full overflow-hidden bg-navy-900">
                 {room.imageUrl ? (
-                    <img
+                    <Image unoptimized width={960} height={640}
                         src={room.imageUrl}
                         alt={room.roomTypeName}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -84,4 +85,3 @@ export function RoomTypeCard({ room, checkIn, checkOut }: RoomTypeCardProps) {
         </div>
     );
 }
-

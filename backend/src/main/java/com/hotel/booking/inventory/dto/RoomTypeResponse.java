@@ -1,7 +1,9 @@
 package com.hotel.booking.inventory.dto;
 
+import com.hotel.booking.inventory.entity.Amenity;
 import com.hotel.booking.inventory.entity.RoomType;
 import java.math.BigDecimal;
+import java.util.List;
 import lombok.Getter;
 
 @Getter
@@ -15,6 +17,7 @@ public class RoomTypeResponse {
     private final int maxOccupancy;
     private final BigDecimal basePricePerNight;
     private final String imageUrl;
+    private final List<Long> amenityIds;
 
     public RoomTypeResponse(RoomType roomType) {
         this.id = roomType.getId();
@@ -26,5 +29,7 @@ public class RoomTypeResponse {
         this.maxOccupancy = roomType.getMaxOccupancy();
         this.basePricePerNight = roomType.getBasePricePerNight();
         this.imageUrl = roomType.getImageUrl();
+        this.amenityIds = roomType.getAmenities().stream()
+                .map(Amenity::getId).sorted().toList();
     }
-}
+}

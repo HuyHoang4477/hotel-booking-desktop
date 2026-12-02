@@ -7,10 +7,12 @@ import org.springframework.stereotype.Component;
 
 @Getter
 @Setter
+@org.springframework.validation.annotation.Validated
 @Component
 @ConfigurationProperties(prefix = "app.availability")
 public class AvailabilityProperties {
 
     /** So ngay ke tu hom nay se duoc khoi tao san trong Availability Matrix */
+    @jakarta.validation.constraints.Min(1)
     private int initHorizonDays = 365;
 }

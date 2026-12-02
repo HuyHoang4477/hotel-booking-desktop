@@ -52,4 +52,23 @@ public class Payment extends BaseEntity {
 
     @Column(name = "paid_at")
     private Instant paidAt;
+
+    @Column(name = "vnp_create_date", length = 14)
+    private String vnpCreateDate;
+
+    @Column(name = "refund_amount", precision = 12, scale = 2)
+    private BigDecimal refundAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "refund_status", length = 20)
+    private RefundStatus refundStatus;
+
+    @Column(name = "refund_request_id", length = 32)
+    private String refundRequestId;
+
+    @Column(name = "refund_reference", length = 50)
+    private String refundReference;
+
+    @Column(name = "refunded_at")
+    private Instant refundedAt;
 }

@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import {usePathname, useRouter} from "next/navigation";
-import {useCallback, useEffect, useState} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { OFFLINE_MESSAGE, UNAVAILABLE_MESSAGE, type BackendConnection } from "@/lib/api/connection";
 import {useAuth} from "@/lib/auth/AuthContext";
 import {DesktopIcon as Icon} from "./DesktopIcon";
 type Item = {href:string; label:string; icon:string};
@@ -20,11 +21,48 @@ const admin: Item[] = [
 const titles: Record<string,string> = {"/":"Khám phá kỳ nghỉ","/login":"Đăng nhập","/register":"Tạo tài khoản","/verify-otp":"Xác minh email","/desktop/assistant":"Trợ lý LuxStay","/desktop/settings":"Cài đặt kết nối","/desktop/bookings":"Đặt phòng của tôi","/desktop/profile":"Tài khoản của tôi","/forgot-password":"Quên mật khẩu","/reset-password":"Đặt lại mật khẩu"};
 export function DesktopShell({children}:{children:React.ReactNode}) {
  const {user, logout, loading} = useAuth(); const pathname=usePathname(); const router=useRouter();
- const [connected,setConnected]=useState<boolean|null>(null); const [version,setVersion]=useState("0.1.0"); const [notice,setNotice]=useState("");
- const checkConnection=useCallback(async()=>{try {const result=await fetch("/api/desktop/status",{cache:"no-store"}); setConnected(result.ok);} catch {setConnected(false);}},[]);
- useEffect(()=>{void checkConnection(); const interval=setInterval(checkConnection,30000); return ()=>clearInterval(interval);},[checkConnection]);
+ const [connection, setConnection] = useState<BackendConnection>("checking");
+ const [version, setVersion] = useState("");
+ const [notice, setNotice] = useState("");
+ const probe = useRef<AbortController | null>(null);
+ const checkConnection = useCallback(async () => {
+   probe.current?.abort();
+   const request = new AbortController();
+   probe.current = request;
+   try {
+     const result = await fetch("/api/desktop/status", { cache: "no-store", signal: request.signal });
+     const state = result.ok ? "online" : (await result.json().catch(() => null))?.state;
+     if (!request.signal.aborted) setConnection(state === "online" || state === "offline" ? state : "unavailable");
+   } catch {
+     if (!request.signal.aborted) setConnection("offline");
+   }
+ }, []);
+ useEffect(() => {
+   const check = () => { void checkConnection(); };
+   const onVisible = () => { if (document.visibilityState === "visible") check(); };
+   check();
+   const interval = setInterval(check, 15000);
+   window.addEventListener("online", check);
+   window.addEventListener("offline", check);
+   document.addEventListener("visibilitychange", onVisible);
+   return () => {
+     clearInterval(interval);
+     probe.current?.abort();
+     window.removeEventListener("online", check);
+     window.removeEventListener("offline", check);
+     document.removeEventListener("visibilitychange", onVisible);
+   };
+ }, [checkConnection]);
  useEffect(()=>{void window.desktop?.getInfo().then(info=>setVersion(info.version)).catch(()=>{});},[]);
- useEffect(()=>{const report=(event:Event)=>setNotice(String((event as CustomEvent).detail));window.addEventListener("desktop:api-error",report);return()=>window.removeEventListener("desktop:api-error",report);},[]);
+ useEffect(() => {
+   const report = (event: Event) => {
+     const { message, status } = (event as CustomEvent<{ message: string; status: number }>).detail;
+     if (status === 502 || status === 503 || status === 504) void checkConnection();
+     setNotice(message);
+   };
+   window.addEventListener("desktop:api-error", report);
+   return () => window.removeEventListener("desktop:api-error", report);
+ }, [checkConnection]);
  const isAdmin=user?.role==="ROLE_ADMIN"; const isStaff=user?.role==="ROLE_STAFF";
  const items=[...guest.filter(item=>item.href!=="/desktop/bookings"||(!isAdmin&&!isStaff)),...(isStaff?staff:[]),...(isAdmin?admin:[])];
  const active=items.find(item=>item.href===pathname) || [...items].sort((a,b)=>b.href.length-a.href.length).find(item=>item.href!=="/"&&pathname.startsWith(item.href));
@@ -56,10 +94,23 @@ export function DesktopShell({children}:{children:React.ReactNode}) {
        <span className="desktop-toolbar-divider"/><button onClick={()=>void documentAction("print")} title="In trang hiện tại" aria-label="In trang hiện tại"><Icon name="print" size={18}/></button>
        <button onClick={()=>void documentAction("pdf")} className="desktop-pdf">Lưu PDF</button>
      </div></header>
-     {connected===false&&<div className="desktop-offline" role="status"><span>Chưa kết nối được máy chủ. Hãy kiểm tra backend và đường truyền.</span><button onClick={()=>void checkConnection()}>Thử lại</button><Link href="/desktop/settings">Cài đặt</Link></div>}
+     {(connection === "offline" || connection === "unavailable") && (
+       <div className="desktop-offline" role="status">
+         <span>{connection === "offline" ? OFFLINE_MESSAGE : UNAVAILABLE_MESSAGE}</span>
+         <button onClick={() => void checkConnection()}>Thử lại</button>
+         <Link href="/desktop/settings">Cài đặt</Link>
+       </div>
+     )}
      {notice&&<div className="desktop-notice" role="status">{notice}<button onClick={()=>setNotice("")} aria-label="Đóng thông báo">×</button></div>}
      <main className="desktop-content">{children}</main>
-     <footer className="desktop-status"><span><i className={connected?"online":connected===false?"offline":""}/>{connected===null?"Đang kiểm tra kết nối":connected?"Đã kết nối máy chủ":"Máy chủ chưa sẵn sàng"}</span><span>LuxStay Desktop <b>v{version}</b></span></footer>
+     <footer className="desktop-status">
+       <span>
+         <i className={connection === "online" ? "online" : connection === "checking" ? "" : "offline"} />
+         {connection === "online" ? "Đã kết nối máy chủ" : connection === "checking" ? "Đang kiểm tra kết nối"
+           : connection === "offline" ? "Ngoại tuyến" : "Máy chủ chưa sẵn sàng"}
+       </span>
+       <span>LuxStay Desktop {version && <b>v{version}</b>}</span>
+     </footer>
    </div>
  </div>;
 }

@@ -1,10 +1,15 @@
 package com.hotel.booking.payment.service;
 
 import com.hotel.booking.config.VNPayProperties;
+import com.hotel.booking.common.exception.ServiceUnavailableException;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.HexFormat;
+import org.springframework.util.StringUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.TreeMap;
@@ -23,7 +28,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class VNPayGatewayService {
 
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final DateTimeFormatter DATE_FORMAT =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
     private final VNPayProperties vnPayProperties;
 
@@ -38,8 +44,11 @@ public class VNPayGatewayService {
      * @param clientIp      IP cua nguoi dung thuc hien thanh toan
      * @return URL day du de redirect nguoi dung sang cong VNPay
      */
-    public String buildPaymentUrl(java.math.BigDecimal amount, String txnRef, String orderInfo, String clientIp) {
-        LocalDateTime now = LocalDateTime.now();
+    public String buildPaymentUrl(java.math.BigDecimal amount, String txnRef, String orderInfo, String clientIp,
+                                  String created, Instant expiresAt) {
+        if (!isConfigured()) {
+            throw new ServiceUnavailableException("VNPay chưa được cấu hình.");
+        }
 
         Map<String, String> params = new TreeMap<>(); // TreeMap tu sap xep theo key (alphabet) - dung yeu cau VNPay
         params.put("vnp_Version", "2.1.0");
@@ -53,8 +62,8 @@ public class VNPayGatewayService {
         params.put("vnp_Locale", "vn");
         params.put("vnp_ReturnUrl", vnPayProperties.getReturnUrl());
         params.put("vnp_IpAddr", clientIp);
-        params.put("vnp_CreateDate", DATE_FORMAT.format(now));
-        params.put("vnp_ExpireDate", DATE_FORMAT.format(now.plusMinutes(vnPayProperties.getExpireMinutes())));
+        params.put("vnp_CreateDate", created);
+        params.put("vnp_ExpireDate", formatDate(expiresAt));
 
         String hashData = buildHashData(params);
         String secureHash = hmacSHA512(vnPayProperties.getHashSecret(), hashData);
@@ -69,20 +78,35 @@ public class VNPayGatewayService {
      * roi so sanh voi vnp_SecureHash duoc gui kem - dam bao du lieu khong bi
      * gia mao tren duong truyen (muc 12.3 tai lieu thiet ke).
      */
+    public boolean isConfigured() {
+        return StringUtils.hasText(vnPayProperties.getTmnCode()) && StringUtils.hasText(vnPayProperties.getHashSecret())
+                && StringUtils.hasText(vnPayProperties.getReturnUrl());
+    }
+
+    public String formatDate(Instant time) {
+        return DATE_FORMAT.format(time);
+    }
+
+    public Instant parseDate(String value) {
+        return Instant.from(DATE_FORMAT.parse(value));
+    }
+
     public boolean verifySignature(Map<String, String> allParams) {
         String receivedHash = allParams.get("vnp_SecureHash");
-        if (receivedHash == null) {
+        if (!isConfigured() || !vnPayProperties.getTmnCode().equals(allParams.get("vnp_TmnCode"))
+                || receivedHash == null) {
             return false;
         }
 
-        Map<String, String> params = new TreeMap<>(allParams);
+        Map<String, String> params = new TreeMap<>();
+        allParams.forEach((name, value) -> {
+            if (name.startsWith("vnp_")) params.put(name, value);
+        });
         params.remove("vnp_SecureHash");
         params.remove("vnp_SecureHashType");
 
         String hashData = buildHashData(params);
-        String computedHash = hmacSHA512(vnPayProperties.getHashSecret(), hashData);
-
-        return computedHash.equalsIgnoreCase(receivedHash);
+        return verifyHash(receivedHash, hashData);
     }
 
     private String buildHashData(Map<String, String> sortedParams) {
@@ -109,6 +133,17 @@ public class VNPayGatewayService {
 
     private String urlEncode(String value) {
         return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    String sign(String data) {
+        return hmacSHA512(vnPayProperties.getHashSecret(), data);
+    }
+
+    boolean verifyHash(String received, String data) {
+        if (received == null || !received.matches("[0-9a-fA-F]{128}")) {
+            return false;
+        }
+        return MessageDigest.isEqual(HexFormat.of().parseHex(received), HexFormat.of().parseHex(sign(data)));
     }
 
     private String hmacSHA512(String key, String data) {

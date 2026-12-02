@@ -1,0 +1,54 @@
+name: Signed Windows release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    environment: windows-release
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+      - run: npm --prefix frontend ci
+      - run: npm run check
+      - run: npm test
+      - run: npm --prefix frontend run lint
+      - run: npm run dist:signed
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          LUXSTAY_WINDOWS_PUBLISHER: ${{ vars.LUXSTAY_WINDOWS_PUBLISHER }}
+          LUXSTAY_UPDATE_URL: ${{ vars.LUXSTAY_UPDATE_URL }}
+      - name: Verify signatures
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem release/signed/LuxStay-Desktop-Setup-*.exe -File)
+          if ($installers.Count -ne 1) { throw "Expected exactly one Windows installer" }
+          $files = @($installers[0].FullName, "release/signed/win-unpacked/LuxStay Desktop.exe")
+          foreach ($file in $files) {
+            if ((Get-AuthenticodeSignature -LiteralPath $file).Status -ne "Valid") {
+              throw "Invalid signature: $file"
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luxstay-windows-signed
+          path: |
+            release/signed/LuxStay-Desktop-Setup-*.exe
+            release/signed/LuxStay-Desktop-Setup-*.exe.blockmap
+            release/signed/latest.yml
+          if-no-files-found: error

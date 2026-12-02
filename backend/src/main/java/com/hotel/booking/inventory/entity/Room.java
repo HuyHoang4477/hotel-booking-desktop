@@ -12,6 +12,10 @@ import lombok.*;
 @AllArgsConstructor
 @Builder
 public class Room extends BaseEntity {
+
+    @Column(name = "is_active", nullable = false)
+    @Builder.Default
+    private boolean active = true;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "room_type_id", nullable = false)
     private RoomType roomType;

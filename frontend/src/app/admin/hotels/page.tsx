@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { hotelApi } from "@/lib/api/endpoints";
 import type { HotelResponse, CreateHotelRequest, UpdateHotelRequest } from "@/lib/api/types";
@@ -9,8 +10,11 @@ export default function AdminHotelsPage() {
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
-    const [form, setForm] = useState({ name: "", address: "", phone: "" });
+    const [form, setForm] = useState({ name: "", address: "", phone: "", active: true });
     const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+    const [imageBusy, setImageBusy] = useState(false);
+    const editHotel = hotels.find(hotel => hotel.id === editId);
 
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
@@ -24,6 +28,7 @@ export default function AdminHotelsPage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setError("");
         setSaving(true);
         try {
             if (editId) {
@@ -31,23 +36,42 @@ export default function AdminHotelsPage() {
             } else {
                 await hotelApi.create(form as CreateHotelRequest, token);
             }
-            setShowForm(false); setEditId(null); setForm({ name: "", address: "", phone: "" });
+            setShowForm(false); setEditId(null); setForm({ name: "", address: "", phone: "", active: true });
             await load();
-        } catch (err) { console.error(err); }
+        } catch (err) { setError(err instanceof Error ? err.message : "Không thể lưu khách sạn."); }
         finally { setSaving(false); }
     };
 
     const handleEdit = (hotel: HotelResponse) => {
+        setError("");
         setEditId(hotel.id);
-        setForm({ name: hotel.name, address: hotel.address, phone: hotel.phone ?? "" });
+        setForm({ name: hotel.name, address: hotel.address, phone: hotel.phone ?? "", active: hotel.active });
         setShowForm(true);
     };
 
     const handleDelete = async (id: number) => {
         if (!confirm("Bạn có chắc muốn vô hiệu hóa khách sạn này?")) return;
-        await hotelApi.delete(id, token);
-        await load();
+        setError("");
+        try {
+            await hotelApi.delete(id, token);
+            await load();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể vô hiệu hóa khách sạn.");
+        }
     };
+
+    async function changeImages(action: () => Promise<unknown>) {
+        setImageBusy(true);
+        setError("");
+        try {
+            await action();
+            await load();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể cập nhật ảnh.");
+        } finally {
+            setImageBusy(false);
+        }
+    }
 
     return (
         <div className="space-y-6">
@@ -56,16 +80,17 @@ export default function AdminHotelsPage() {
                     <h1 className="text-2xl font-bold text-navy-900">Quản lý Khách sạn</h1>
                     <p className="mt-1 text-sm text-gray-500">{hotels.length} khách sạn</p>
                 </div>
-                <button onClick={() => { setShowForm(true); setEditId(null); setForm({ name: "", address: "", phone: "" }); }} className="btn-primary">
+                <button onClick={() => { setError(""); setShowForm(true); setEditId(null); setForm({ name: "", address: "", phone: "", active: true }); }} className="btn-primary">
                     + Thêm khách sạn
                 </button>
             </div>
 
-            {/* Form modal */}
+            {!showForm && error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             {showForm && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setShowForm(false)}>
-                    <div className="card-static w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
+                    <div className="card-static max-h-[90vh] w-full max-w-md overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
                         <h2 className="mb-4 text-lg font-semibold">{editId ? "Sửa" : "Thêm"} Khách sạn</h2>
+                        {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div>
                                 <label className="label">Tên khách sạn *</label>
@@ -79,11 +104,40 @@ export default function AdminHotelsPage() {
                                 <label className="label">Số điện thoại</label>
                                 <input className="input" value={form.phone} onChange={(e) => setForm({...form, phone: e.target.value})} />
                             </div>
+                            {editHotel && (
+                                <label className="flex items-center gap-2 text-sm">
+                                    <input type="checkbox" checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} />
+                                    Mở nhận đặt phòng
+                                </label>
+                            )}
                             <div className="flex gap-3 pt-2">
                                 <button type="submit" disabled={saving} className="btn-primary flex-1">{saving ? "Đang lưu..." : "Lưu"}</button>
                                 <button type="button" onClick={() => setShowForm(false)} className="btn-secondary flex-1">Hủy</button>
                             </div>
                         </form>
+                        {editHotel && (
+                            <section className="mt-5 space-y-3 border-t pt-4">
+                                <label className="label" htmlFor="hotel-image">Thêm ảnh JPG hoặc PNG (tối đa 2 MB)</label>
+                                <input id="hotel-image" className="input" type="file" accept="image/jpeg,image/png" disabled={imageBusy}
+                                    onChange={e => {
+                                        const file = e.currentTarget.files?.[0];
+                                        e.currentTarget.value = "";
+                                        if (file) void changeImages(() => hotelApi.uploadImage(editHotel.id, file));
+                                    }} />
+                                {imageBusy && <p role="status">Đang cập nhật ảnh…</p>}
+                                <ul className="grid grid-cols-3 gap-2">
+                                    {editHotel.images?.map(image => (
+                                        <li key={image.id}>
+                                            <Image unoptimized width={960} height={640} src={image.imageUrl} alt={image.caption || editHotel.name} className="h-16 w-full rounded object-cover" />
+                                            <button type="button" disabled={imageBusy} className="btn-ghost btn-sm text-red-600"
+                                                onClick={() => {
+                                                    if (confirm("Xóa ảnh này?")) void changeImages(() => hotelApi.deleteImage(editHotel.id, image.id));
+                                                }}>Xóa ảnh</button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
                     </div>
                 </div>
             )}
