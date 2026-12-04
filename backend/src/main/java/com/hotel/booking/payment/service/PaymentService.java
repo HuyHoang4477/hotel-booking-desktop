@@ -74,6 +74,14 @@ public class PaymentService {
             throw new InvalidBookingStateException("Phien giu cho da het han, vui long dat lai");
         }
 
+        var existingPending = paymentRepository.findByBookingIdAndStatus(bookingId, PaymentStatus.PENDING);
+        for (Payment stale : existingPending) {
+            stale.setStatus(PaymentStatus.FAILED);
+        }
+        if (!existingPending.isEmpty()) {
+            paymentRepository.saveAll(existingPending);
+        }
+
         String txnRef = booking.getCode() + "-" + System.currentTimeMillis();
 
         Payment payment = Payment.builder()
@@ -149,12 +157,22 @@ public class PaymentService {
                 payment.setVnpTransactionNo(params.get("vnp_TransactionNo"));
                 paymentRepository.save(payment);
 
-                // Chuyen Booking sang CONFIRMED - KHONG tru them kho vi da tru tai buoc hold()
-                bookingService.confirm(payment.getBooking().getId(), payment.getBooking().getUser().getId());
+                Booking booking = payment.getBooking();
+                if (booking.getStatus() == BookingStatus.PENDING_PAYMENT) {
+                    // Chuyen Booking sang CONFIRMED - KHONG tru them kho vi da tru tai buoc hold()
+                    bookingService.confirmFromPayment(booking.getId(), booking.getUser().getId());
 
-                // BookingService.confirm() da tu phat BookingConfirmedEvent; o day phat them
-                // PaymentSuccessEvent rieng cho NotificationService (2 email/Zalo noi dung khac nhau).
-                eventPublisher.publishEvent(new PaymentSuccessEvent(payment.getId()));
+                    // BookingService.confirm() da tu phat BookingConfirmedEvent; o day phat them
+                    // PaymentSuccessEvent rieng cho NotificationService (2 email/Zalo noi dung khac nhau).
+                    eventPublisher.publishEvent(new PaymentSuccessEvent(payment.getId()));
+                } else {
+                    log.error("VNPay IPN den tre hoac trung lap: payment={}, booking={}, status={}",
+                            payment.getId(), booking.getId(), booking.getStatus());
+                    transactionLogRepository.save(PaymentTransactionLog.builder()
+                            .payment(payment)
+                            .ipnPayload("Late/duplicate IPN: booking status is " + booking.getStatus() + ", manual reconciliation required")
+                            .build());
+                }
             } else {
                 payment.setStatus(PaymentStatus.FAILED);
                 paymentRepository.save(payment);

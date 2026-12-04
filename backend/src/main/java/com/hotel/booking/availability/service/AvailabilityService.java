@@ -57,7 +57,7 @@ public class AvailabilityService {
         LocalDate to = from.plusDays(availabilityProperties.getInitHorizonDays());
 
         List<RoomAvailability> existing =
-                availabilityRepository.findByRoomTypeIdAndDateBetweenOrderByDate(roomTypeId, from, to);
+                availabilityRepository.lockForUpdate(roomTypeId, from, to);
 
         var existingByDate = existing.stream()
                 .collect(java.util.stream.Collectors.toMap(RoomAvailability::getDate, ra -> ra));

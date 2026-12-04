@@ -6,7 +6,6 @@ const nextConfig = {
  output: "standalone",
  outputFileTracingRoot: path.dirname(fileURLToPath(import.meta.url)),
  poweredByHeader: false,
- skipMiddlewareUrlNormalize: true,
  experimental: {cpus: 2},
 };
 export default nextConfig;

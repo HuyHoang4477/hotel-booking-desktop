@@ -1,4 +1,5 @@
 // Standard Web API implementation, shared by Next.js and HTTP contract tests.
+import { isSameOrigin } from "@/lib/http/origin";
 export interface AiGatewayOptions {
   accessToken: string | null;
   backendUrl: string;
@@ -38,7 +39,7 @@ export async function proxyAiRequest(request: Request, action: string, options: 
   if ((action === "status" && request.method !== "GET") || (action !== "status" && request.method !== "POST")) {
     return json({ message: "Phương thức không hợp lệ." }, 405);
   }
-  if (request.method === "POST" && request.headers.get("origin") !== new URL(request.url).origin) {
+  if (request.method === "POST" && !isSameOrigin(request)) {
     return json({ message: "Origin không hợp lệ." }, 403);
   }
   if (request.method === "POST" && (request.headers.get("content-type") || "").split(";")[0].trim() !== "application/json") {

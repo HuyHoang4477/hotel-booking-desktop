@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.TreeMap;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 public class VNPayGatewayService {
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final ZoneId VNPAY_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final VNPayProperties vnPayProperties;
 
@@ -39,7 +41,7 @@ public class VNPayGatewayService {
      * @return URL day du de redirect nguoi dung sang cong VNPay
      */
     public String buildPaymentUrl(java.math.BigDecimal amount, String txnRef, String orderInfo, String clientIp) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(VNPAY_ZONE);
 
         Map<String, String> params = new TreeMap<>(); // TreeMap tu sap xep theo key (alphabet) - dung yeu cau VNPay
         params.put("vnp_Version", "2.1.0");
