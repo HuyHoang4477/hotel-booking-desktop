@@ -16,21 +16,21 @@
 ## Giai đoạn 1: Sửa Lỗi Critical & High (Bảo mật, Giao dịch, Race Condition)
 
 ### 1A. Frontend Security & Proxy
-- [ ] **[FE-01]** Xóa `skipMiddlewareUrlNormalize: true` trong `frontend/next.config.mjs` và kiểm tra lại rule matching ở `frontend/src/middleware.ts`.
-- [ ] **[FE-02]** Chặn `.`/`..`/ký tự đặc biệt, thêm allowlist path prefix, giới hạn kích thước body và thêm `X-Content-Type-Options: nosniff` trong `frontend/src/app/api/backend/[...path]/route.ts`.
-- [ ] **[FE-03]** Sửa kiểm tra `Origin` và URL redirect hỗ trợ `https://` (`x-forwarded-proto` / `APP_ORIGIN`) trong `middleware.ts`, `backend/[...path]/route.ts`, và `gateway.ts`.
-- [ ] **[FE-04]** Xác thực JWT / kiểm tra phiên server-side ở `session.ts`, `admin/layout.tsx`, và `staff/layout.tsx` thay vì chỉ decode payload không verify chữ ký.
+- [x] **[FE-01]** Xóa `skipMiddlewareUrlNormalize: true` trong `frontend/next.config.mjs` và kiểm tra lại rule matching ở `frontend/src/middleware.ts`.
+- [x] **[FE-02]** Chặn `.`/`..`/ký tự đặc biệt, thêm allowlist path prefix, giới hạn kích thước body và thêm `X-Content-Type-Options: nosniff` trong `frontend/src/app/api/backend/[...path]/route.ts`.
+- [x] **[FE-03]** Sửa kiểm tra `Origin` và URL redirect hỗ trợ `https://` (`x-forwarded-proto` / `APP_ORIGIN`) trong `middleware.ts`, `backend/[...path]/route.ts`, và `gateway.ts`.
+- [x] **[FE-04]** Xác thực JWT / kiểm tra phiên server-side ở `session.ts`, `admin/layout.tsx`, và `staff/layout.tsx` thay vì chỉ decode payload không verify chữ ký.
 
 ### 1B. Backend Correctness, Payment & Concurrency
-- [ ] **[BE-01]** Thêm `@EntityGraph(attributePaths = {"role", "assignedHotel"})` vào `UserRepository.findByEmail()` và nạp sẵn thông tin vào `CustomUserPrincipal`.
-- [ ] **[BE-02]** Xử lý VNPay IPN đến trễ sau khi booking `EXPIRED` (tránh `RspCode=99` retry vô hạn) và ngăn tạo nhiều `PENDING` payment trùng cho cùng booking.
-- [ ] **[BE-03]** Đổi `LocalDateTime.now()` sang `LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"))` trong `VNPayGatewayService.java`.
-- [ ] **[BE-04]** Dùng thao tác nguyên tử (`setIfAbsent` và Redis Lua script / `INCR`) trong `OtpService.java` để chặn race condition và lỗi hồi sinh OTP hết hạn.
-- [ ] **[BE-05]** Dùng `lockForUpdate` (`PESSIMISTIC_WRITE`) trong `AvailabilityService.syncCapacityForRoomType()`.
-- [ ] **[BE-06]** Loại bỏ fallback `JWT_SECRET` và mật khẩu DB yếu ở profile production/docker.
+- [x] **[BE-01]** Thêm `@EntityGraph(attributePaths = {"role", "assignedHotel"})` vào `UserRepository.findByEmail()` và nạp sẵn thông tin vào `CustomUserPrincipal`.
+- [x] **[BE-02]** Xử lý VNPay IPN đến trễ sau khi booking `EXPIRED` (tránh `RspCode=99` retry vô hạn) và ngăn tạo nhiều `PENDING` payment trùng cho cùng booking.
+- [x] **[BE-03]** Đổi `LocalDateTime.now()` sang `LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"))` trong `VNPayGatewayService.java`.
+- [x] **[BE-04]** Dùng thao tác nguyên tử (`setIfAbsent` và Redis Lua script / `INCR`) trong `OtpService.java` để chặn race condition và lỗi hồi sinh OTP hết hạn.
+- [x] **[BE-05]** Dùng `lockForUpdate` (`PESSIMISTIC_WRITE`) trong `AvailabilityService.syncCapacityForRoomType()`.
+- [x] **[BE-06]** Loại bỏ fallback `JWT_SECRET` và mật khẩu DB yếu ở profile production/docker.
 
 ### 1C. AI Service Stability
-- [ ] **[AI-01]** Bắt `http.client.HTTPException` (trả `502`) và đóng response `HTTPError` trong `ai-service/ai_service/http_client.py`.
+- [x] **[AI-01]** Bắt `http.client.HTTPException` (trả `502`) và đóng response `HTTPError` trong `ai-service/ai_service/http_client.py`.
 
 ---
 
