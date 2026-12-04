@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_BASE_URL } from "@/lib/api/client";
 import { getAccessToken } from "@/lib/auth/session";
+import { isSameOrigin } from "@/lib/http/origin";
 
 const ALLOWED_PREFIXES = new Set([
     "auth",
@@ -27,7 +28,7 @@ function sanitizeSegments(segments: string[]): string[] | null {
 }
 
 async function proxy(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
-    if (!["GET", "HEAD"].includes(request.method) && request.headers.get("origin") !== "http://" + request.headers.get("host")) {
+    if (!["GET", "HEAD"].includes(request.method) && !isSameOrigin(request)) {
         return NextResponse.json({ message: "Origin không hợp lệ" }, { status: 403 });
     }
     const safePath = sanitizeSegments((await params).path);
