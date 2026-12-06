@@ -1,5 +1,6 @@
 package com.hotel.booking.security;
 
+import com.hotel.booking.user.entity.RoleName;
 import com.hotel.booking.user.entity.User;
 import com.hotel.booking.user.entity.UserStatus;
 import org.springframework.security.core.GrantedAuthority;
@@ -16,9 +17,13 @@ import java.util.List;
  */
 public class CustomUserPrincipal implements UserDetails {
     private final User user;
+    private final RoleName roleName;
+    private final Long assignedHotelId;
 
     public CustomUserPrincipal(User user) {
         this.user = user;
+        this.roleName = user.getRole().getName();
+        this.assignedHotelId = user.getAssignedHotel() != null ? user.getAssignedHotel().getId() : null;
     }
     public User getUser() {
         return user;
@@ -26,10 +31,16 @@ public class CustomUserPrincipal implements UserDetails {
     public Long getUserId() {
         return user.getId();
     }
+    public RoleName getRoleName() {
+        return roleName;
+    }
+    public Long getAssignedHotelId() {
+        return assignedHotelId;
+    }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority(user.getRole().getName().name()));
+        return List.of(new SimpleGrantedAuthority(roleName.name()));
     }
 
     @Override

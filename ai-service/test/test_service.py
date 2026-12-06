@@ -241,6 +241,33 @@ class ServiceTests(unittest.TestCase):
             "Authorization": "Bearer " + token,
         }).status, 429)
 
+    def test_http_client_maps_http_exception_to_502(self):
+        import socket
+        import threading
+        from ai_service.errors import AppError
+        from ai_service.http_client import request_json
+
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(2)
+        port = listener.getsockname()[1]
+
+        def serve():
+            conn, _ = listener.accept()
+            with conn:
+                conn.recv(1024)
+                conn.sendall(b"GARBAGE\r\n\r\n")
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        try:
+            with self.assertRaises(AppError) as ctx:
+                request_json(f"http://127.0.0.1:{port}/test", timeout_ms=2000, label="HOTEL")
+            self.assertEqual(ctx.exception.status, 502)
+            self.assertEqual(ctx.exception.code, "HOTEL_INVALID_RESPONSE")
+        finally:
+            listener.close()
+
 
 if __name__ == "__main__":
     unittest.main()

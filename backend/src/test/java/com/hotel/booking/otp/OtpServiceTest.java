@@ -14,17 +14,17 @@ import com.hotel.booking.common.exception.OtpMaxAttemptsExceededException;
 import com.hotel.booking.common.exception.OtpResendCooldownException;
 import com.hotel.booking.config.OtpProperties;
 import java.time.Duration;
-import org.junit.jupiter.api.BeforeEach;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 
 /**
  * ===================================================================
@@ -77,25 +77,19 @@ class OtpServiceTest {
         @DisplayName("Sinh OTP thanh cong -> tra ve ma 6 so, luu vao Redis")
         void sinhOtpThanhCong() {
             setUp();
-            // Khong co cooldown key trong Redis -> cho phep sinh OTP
-            when(redisTemplate.hasKey(COOLDOWN_KEY)).thenReturn(false);
-            when(otpProperties.getTtlSeconds()).thenReturn(300L);              // 5 phut
-            when(otpProperties.getResendCooldownSeconds()).thenReturn(60L);   // 60 giay cooldown
+            when(otpProperties.getResendCooldownSeconds()).thenReturn(60L);
+            when(otpProperties.getTtlSeconds()).thenReturn(300L);
+            when(valueOperations.setIfAbsent(eq(COOLDOWN_KEY), eq("1"), eq(Duration.ofSeconds(60))))
+                    .thenReturn(true);
 
             String otp = otpService.generate(PURPOSE, EMAIL);
 
-            // 1) Ma OTP phai la chuoi 6 so
             assertThat(otp).matches("\\d{6}");
-
-            // 2) OTP duoc luu vao Redis voi format "{code}:0" (0 = chua co lan nhap sai nao)
-            //    va co TTL 300 giay
             verify(valueOperations).set(
                     eq(OTP_KEY),
                     eq(otp + ":0"),
                     eq(Duration.ofSeconds(300)));
-
-            // 3) Cooldown key duoc tao (ngan gui lai trong 60 giay)
-            verify(valueOperations).set(
+            verify(valueOperations).setIfAbsent(
                     eq(COOLDOWN_KEY),
                     eq("1"),
                     eq(Duration.ofSeconds(60)));
@@ -104,9 +98,11 @@ class OtpServiceTest {
         @Test
         @DisplayName("Con trong thoi gian cooldown -> nem OtpResendCooldownException")
         void sinhOtp_ConCooldown() {
-            // Cooldown key con ton tai -> chua het cooldown
-            when(redisTemplate.hasKey(COOLDOWN_KEY)).thenReturn(true);
-            when(redisTemplate.getExpire(COOLDOWN_KEY)).thenReturn(45L);  // con 45 giay
+            setUp();
+            when(otpProperties.getResendCooldownSeconds()).thenReturn(60L);
+            when(valueOperations.setIfAbsent(eq(COOLDOWN_KEY), eq("1"), eq(Duration.ofSeconds(60))))
+                    .thenReturn(false);
+            when(redisTemplate.getExpire(COOLDOWN_KEY)).thenReturn(45L);
 
             assertThatThrownBy(() -> otpService.generate(PURPOSE, EMAIL))
                     .isInstanceOf(OtpResendCooldownException.class);
@@ -119,64 +115,54 @@ class OtpServiceTest {
     @Nested
     @DisplayName("verify() - Xac thuc OTP")
     class VerifyTests {
-        @BeforeEach
-        void prepareValueOperations() {
-            setUp();
-        }
 
         @Test
-        @DisplayName("OTP dung -> xoa key, KHONG throw (thanh cong)")
+        @DisplayName("OTP dung -> KHONG throw (thanh cong)")
+        @SuppressWarnings("unchecked")
         void otpDung() {
-            // Redis tra ve OTP "123456" voi 0 lan nhap sai
-            when(valueOperations.get(OTP_KEY)).thenReturn("123456:0");
+            when(otpProperties.getMaxAttempts()).thenReturn(5);
+            when(redisTemplate.execute(any(RedisScript.class), eq(List.of(OTP_KEY)), eq("123456"), eq("5")))
+                    .thenReturn(0L);
 
-            // Khong throw = thanh cong
             otpService.verify(PURPOSE, EMAIL, "123456");
 
-            // OTP key duoc xoa sau khi xac thuc thanh cong
-            verify(redisTemplate).delete(OTP_KEY);
+            verify(redisTemplate).execute(any(RedisScript.class), eq(List.of(OTP_KEY)), eq("123456"), eq("5"));
         }
 
         @Test
         @DisplayName("OTP da het han (key khong ton tai trong Redis) -> nem OtpExpiredException")
+        @SuppressWarnings("unchecked")
         void otpHetHan() {
-            when(valueOperations.get(OTP_KEY)).thenReturn(null);  // Key khong ton tai
+            when(otpProperties.getMaxAttempts()).thenReturn(5);
+            when(redisTemplate.execute(any(RedisScript.class), eq(List.of(OTP_KEY)), eq("123456"), eq("5")))
+                    .thenReturn(-1L);
 
             assertThatThrownBy(() -> otpService.verify(PURPOSE, EMAIL, "123456"))
                     .isInstanceOf(OtpExpiredException.class);
         }
 
         @Test
-        @DisplayName("OTP sai lan 1 (con 4 lan) -> nem InvalidOtpException, tang attemptCount")
+        @DisplayName("OTP sai lan 1 (con 4 lan) -> nem InvalidOtpException")
+        @SuppressWarnings("unchecked")
         void otpSai_ConLanNhap() {
-            when(valueOperations.get(OTP_KEY)).thenReturn("123456:0");  // OTP dung la 123456
             when(otpProperties.getMaxAttempts()).thenReturn(5);
-            when(redisTemplate.getExpire(OTP_KEY)).thenReturn(200L);  // con 200 giay
+            when(redisTemplate.execute(any(RedisScript.class), eq(List.of(OTP_KEY)), eq("999999"), eq("5")))
+                    .thenReturn(4L);
 
-            // Nhap sai: 999999 thay vi 123456
             assertThatThrownBy(() -> otpService.verify(PURPOSE, EMAIL, "999999"))
                     .isInstanceOf(InvalidOtpException.class);
-
-            // attemptCount tang tu 0 -> 1, giu nguyen TTL
-            verify(valueOperations).set(
-                    eq(OTP_KEY),
-                    eq("123456:1"),
-                    eq(Duration.ofSeconds(200)));
         }
 
         @Test
-        @DisplayName("OTP sai lan cuoi cung -> xoa key, nem OtpMaxAttemptsExceededException")
+        @DisplayName("OTP sai lan cuoi cung -> nem OtpMaxAttemptsExceededException")
+        @SuppressWarnings("unchecked")
         void otpSai_HetLanNhap() {
-            // Da nhap sai 4 lan roi (0-indexed: attempts = 4)
-            when(valueOperations.get(OTP_KEY)).thenReturn("123456:4");
             when(otpProperties.getMaxAttempts()).thenReturn(5);
+            when(redisTemplate.execute(any(RedisScript.class), eq(List.of(OTP_KEY)), eq("000000"), eq("5")))
+                    .thenReturn(-2L);
 
-            // Nhap sai lan thu 5 (lan cuoi)
             assertThatThrownBy(() -> otpService.verify(PURPOSE, EMAIL, "000000"))
                     .isInstanceOf(OtpMaxAttemptsExceededException.class);
-
-            // Key bi xoa (bat buoc dang ky lai de lay OTP moi)
-            verify(redisTemplate).delete(OTP_KEY);
         }
     }
 }

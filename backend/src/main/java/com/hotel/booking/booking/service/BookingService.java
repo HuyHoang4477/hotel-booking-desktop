@@ -169,6 +169,23 @@ public class BookingService {
             throw new InvalidBookingStateException("Phien giu cho da het han, vui long dat lai");
         }
 
+        return completeConfirmation(booking, userId);
+    }
+
+    /**
+     * Xac nhan tu VNPay IPN: cho phep hoan tat neu booking van dang PENDING_PAYMENT
+     * (kho van dang duoc giu cho den khi scheduler chuyen sang EXPIRED).
+     */
+    @Transactional
+    public Booking confirmFromPayment(Long bookingId, Long userId) {
+        Booking booking = getOwnedBooking(bookingId, userId);
+        if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
+            throw new InvalidBookingStateException("Booking khong o trang thai cho thanh toan");
+        }
+        return completeConfirmation(booking, userId);
+    }
+
+    private Booking completeConfirmation(Booking booking, Long userId) {
         booking.setStatus(BookingStatus.CONFIRMED);
         roomLockService.release(booking.getRoomType().getId(), booking.getCheckIn(), booking.getCheckOut(), userId);
         booking = bookingRepository.save(booking);
