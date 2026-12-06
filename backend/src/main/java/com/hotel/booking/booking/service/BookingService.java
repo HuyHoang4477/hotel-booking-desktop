@@ -178,7 +178,7 @@ public class BookingService {
      */
     @Transactional
     public Booking confirmFromPayment(Long bookingId, Long userId) {
-        Booking booking = getOwnedBooking(bookingId, userId);
+        Booking booking = lockOwnedBooking(bookingId, userId);
         if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
             throw new InvalidBookingStateException("Booking khong o trang thai cho thanh toan");
         }
