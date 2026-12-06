@@ -71,17 +71,26 @@ export default function HotelDetailPage() {
                     </div>
                 </div>
 
-                {images.length > 0 && (
-                    <button
-                        onClick={() => setLightboxIndex(0)}
-                        className="btn border border-navy-200 bg-white text-navy-800 hover:bg-gray-50 flex items-center gap-2 self-start md:self-auto"
+                <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+                    <Link
+                        href={`/desktop/assistant?hotelId=${hotel.id}&hotelName=${encodeURIComponent(hotel.name)}`}
+                        className="btn border border-[#315b49] bg-[#315b49] text-white hover:bg-[#244936] flex items-center gap-2"
                     >
-                        <svg className="h-4 w-4 text-navy-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                        Xem tất cả {images.length} ảnh
-                    </button>
-                )}
+                        <span aria-hidden="true">✦</span>
+                        Hỏi AI về khách sạn này
+                    </Link>
+                    {images.length > 0 && (
+                        <button
+                            onClick={() => setLightboxIndex(0)}
+                            className="btn border border-navy-200 bg-white text-navy-800 hover:bg-gray-50 flex items-center gap-2"
+                        >
+                            <svg className="h-4 w-4 text-navy-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            Xem tất cả {images.length} ảnh
+                        </button>
+                    )}
+                </div>
             </div>
 
             {/* ─── Gallery Grid (Airbnb Style) ─────────────────────────── */}
