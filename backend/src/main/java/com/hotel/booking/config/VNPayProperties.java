@@ -15,6 +15,9 @@ public class VNPayProperties {
     private String hashSecret;
     private String payUrl = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
     private String returnUrl;
+    private String appUrl;
+    private String refundUrl = "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction";
+    private String refundIpAddress = "127.0.0.1";
 
     /** So phut giao dich VNPay het hieu luc ke tu luc tao (doc lap voi hold-duration cua Booking) */
     private int expireMinutes = 15;

@@ -28,6 +28,8 @@ export default function AdminRoomsPage() {
     const [showForm, setShowForm] = useState(false);
     const [form, setForm] = useState({ roomTypeId: 0, roomNumber: "", floor: 1 });
     const [saving, setSaving] = useState(false);
+    const [editId, setEditId] = useState<number | null>(null);
+    const [error, setError] = useState("");
 
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
@@ -50,27 +52,43 @@ export default function AdminRoomsPage() {
     }, [selectedRoomTypeId]);
 
     const handleCreate = async (e: React.FormEvent) => {
-        e.preventDefault(); setSaving(true);
+        e.preventDefault(); setSaving(true); setError("");
         try {
-            await roomApi.create({ roomTypeId: form.roomTypeId || selectedRoomTypeId!, roomNumber: form.roomNumber, floor: form.floor }, token);
+            const fields = { roomNumber: form.roomNumber, floor: form.floor };
+            if (editId) {
+                await roomApi.update(editId, fields, token);
+            } else {
+                await roomApi.create({ roomTypeId: form.roomTypeId, ...fields }, token);
+            }
             setShowForm(false);
             if (selectedRoomTypeId) {
                 const data = await roomApi.listByRoomType(selectedRoomTypeId, token);
                 setRooms(data);
             }
-        } catch (err) { console.error(err); }
+        } catch (err) { setError(err instanceof Error ? err.message : "Không thể lưu phòng."); }
         finally { setSaving(false); }
     };
 
-    const handleStatusChange = async (roomId: number, newStatus: string) => {
+    const handleStatusChange = async (roomId: number, newStatus: RoomResponse["status"]) => {
         try {
-            await roomApi.updateStatus(roomId, { status: newStatus as any }, token);
+            await roomApi.updateStatus(roomId, { status: newStatus }, token);
             if (selectedRoomTypeId) {
                 const data = await roomApi.listByRoomType(selectedRoomTypeId, token);
                 setRooms(data);
             }
         } catch (err) { console.error(err); }
     };
+
+    async function removeRoom(room: RoomResponse) {
+        if (!window.confirm(`Ngừng sử dụng phòng ${room.roomNumber}?`)) return;
+        setError("");
+        try {
+            await roomApi.delete(room.id);
+            setRooms(current => current.filter(item => item.id !== room.id));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể xóa phòng.");
+        }
+    }
 
     return (
         <div className="space-y-6">
@@ -80,7 +98,7 @@ export default function AdminRoomsPage() {
                     <p className="mt-1 text-sm text-gray-500">Quản lý phòng vật lý và trạng thái</p>
                 </div>
                 <button
-                    onClick={() => { setShowForm(true); setForm({ roomTypeId: selectedRoomTypeId ?? roomTypes[0]?.id ?? 0, roomNumber: "", floor: 1 }); }}
+                    onClick={() => { setError(""); setEditId(null); setShowForm(true); setForm({ roomTypeId: selectedRoomTypeId ?? roomTypes[0]?.id ?? 0, roomNumber: "", floor: 1 }); }}
                     className="btn-primary"
                     disabled={roomTypes.length === 0}
                 >
@@ -100,21 +118,23 @@ export default function AdminRoomsPage() {
                 </select>
             </div>
 
+            {!showForm && error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             {showForm && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setShowForm(false)}>
                     <div className="card-static w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
-                        <h2 className="mb-4 text-lg font-semibold">Thêm Phòng</h2>
+                        <h2 className="mb-4 text-lg font-semibold">{editId ? "Sửa phòng" : "Thêm phòng"}</h2>
+                        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
                         <form onSubmit={handleCreate} className="space-y-4">
                             <div>
                                 <label className="label">Loại phòng</label>
-                                <select className="input" value={form.roomTypeId} onChange={(e) => setForm({...form, roomTypeId: Number(e.target.value)})}>
+                                <select className="input" disabled={editId !== null} value={form.roomTypeId} onChange={(e) => setForm({...form, roomTypeId: Number(e.target.value)})}>
                                     {roomTypes.map(rt => <option key={rt.id} value={rt.id}>{rt.name} ({rt.hotelName})</option>)}
                                 </select>
                             </div>
                             <div><label className="label">Số phòng *</label><input className="input" value={form.roomNumber} onChange={(e) => setForm({...form, roomNumber: e.target.value})} required /></div>
                             <div><label className="label">Tầng</label><input type="number" className="input" min={1} value={form.floor} onChange={(e) => setForm({...form, floor: Number(e.target.value)})} /></div>
                             <div className="flex gap-3 pt-2">
-                                <button type="submit" disabled={saving} className="btn-primary flex-1">{saving ? "Đang lưu..." : "Thêm"}</button>
+                                <button type="submit" disabled={saving} className="btn-primary flex-1">{saving ? "Đang lưu..." : "Lưu"}</button>
                                 <button type="button" onClick={() => setShowForm(false)} className="btn-secondary flex-1">Hủy</button>
                             </div>
                         </form>
@@ -140,13 +160,22 @@ export default function AdminRoomsPage() {
                             <select
                                 className="input !py-1.5 !text-xs"
                                 value={room.status}
-                                onChange={(e) => handleStatusChange(room.id, e.target.value)}
+                                onChange={(e) => handleStatusChange(room.id, e.target.value as RoomResponse["status"])}
                             >
                                 <option value="AVAILABLE">Trống</option>
                                 <option value="OCCUPIED">Có khách</option>
                                 <option value="CLEANING">Dọn phòng</option>
                                 <option value="MAINTENANCE">Bảo trì</option>
                             </select>
+                            <div className="mt-2 flex gap-2">
+                                <button className="btn-ghost btn-sm" onClick={() => {
+                                    setError("");
+                                    setEditId(room.id);
+                                    setForm({ roomTypeId: room.roomTypeId, roomNumber: room.roomNumber, floor: room.floor ?? 1 });
+                                    setShowForm(true);
+                                }}>Sửa</button>
+                                <button className="btn-ghost btn-sm text-red-600" onClick={() => void removeRoom(room)}>Xóa</button>
+                            </div>
                         </div>
                     ))}
                     {rooms.length === 0 && (

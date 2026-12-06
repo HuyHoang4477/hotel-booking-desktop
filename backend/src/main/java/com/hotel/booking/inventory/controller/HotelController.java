@@ -2,6 +2,11 @@ package com.hotel.booking.inventory.controller;
 
 import com.hotel.booking.inventory.dto.CreateHotelRequest;
 import com.hotel.booking.inventory.dto.HotelResponse;
+import com.hotel.booking.inventory.dto.HotelImageResponse;
+import com.hotel.booking.inventory.service.HotelImageService;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import com.hotel.booking.inventory.dto.UpdateHotelRequest;
 import com.hotel.booking.inventory.service.HotelService;
 import jakarta.validation.Valid;
@@ -24,8 +29,31 @@ public class HotelController {
 
     private final HotelService hotelService;
 
-    public HotelController(HotelService hotelService) {
+    private final HotelImageService imageService;
+
+    public HotelController(HotelService hotelService, HotelImageService imageService) {
         this.hotelService = hotelService;
+        this.imageService = imageService;
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping(value = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<HotelImageResponse> uploadImage(@PathVariable Long id, @RequestParam MultipartFile file) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(new HotelImageResponse(imageService.upload(id, file)));
+    }
+
+    @GetMapping("/{id}/images/{imageId}")
+    public ResponseEntity<byte[]> getImage(@PathVariable Long id, @PathVariable Long imageId) {
+        var image = imageService.get(id, imageId);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.contentType()))
+                .header("X-Content-Type-Options", "nosniff").body(image.bytes());
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/{id}/images/{imageId}")
+    public ResponseEntity<Void> deleteImage(@PathVariable Long id, @PathVariable Long imageId) {
+        imageService.delete(id, imageId);
+        return ResponseEntity.noContent().build();
     }
 
     // GET la public (xem SecurityConfig) - PUBLIC/GUEST deu xem duoc danh sach hotel

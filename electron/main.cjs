@@ -6,12 +6,14 @@ const net = require("node:net");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { validateBackendUrl, isTrustedUrl, isPaymentUrl, isInternalPath } = require("./policy.cjs");
+const { configureUpdates } = require("./updates.cjs");
 
 app.setName("LuxStay Desktop");
 app.setAppUserModelId("vn.luxstay.desktop");
 if (process.env.DESKTOP_TEST_USER_DATA) app.setPath("userData", path.resolve(process.env.DESKTOP_TEST_USER_DATA));
 const isDev = process.argv.includes("--dev");
 let window, child, origin, secret, config, savingPdf = false, quitting = false;
+let checkForUpdates;
 const userFile = (name) => path.join(app.getPath("userData"), name);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } }
 function writeJson(file, value) { fs.mkdirSync(path.dirname(file), { recursive: true }); const temp = file + ".tmp"; fs.writeFileSync(temp, JSON.stringify(value, null, 2)); fs.renameSync(temp, file); }
@@ -43,7 +45,11 @@ function setMenu() {
     { label: "Hiển thị", submenu: [{ role: "reload", label: "Tải lại" }, { role: "resetZoom", label: "Cỡ chữ mặc định" },
       { role: "zoomIn", label: "Phóng to" }, { role: "zoomOut", label: "Thu nhỏ" }, { role: "togglefullscreen", label: "Toàn màn hình" },
       ...(isDev ? [{ role: "toggleDevTools", label: "Công cụ phát triển" }] : [])] },
-    { label: "Trợ giúp", submenu: [{ label: "Thông tin LuxStay Desktop", click: () => dialog.showMessageBox(window, {
+    { label: "Trợ giúp", submenu: [
+      { label: "Kiểm tra cập nhật", click: () => {
+        if (checkForUpdates) void checkForUpdates().catch(() => {});
+      } },
+      { label: "Thông tin LuxStay Desktop", click: () => dialog.showMessageBox(window, {
       type: "info", title: "LuxStay Desktop", message: "LuxStay Desktop " + app.getVersion(),
       detail: "Đặt phòng · Lễ tân · Quản trị\nDữ liệu được quản lý bởi Hotel Booking backend." }) }] }
   ]));
@@ -170,6 +176,7 @@ else {
   app.on("window-all-closed", () => app.quit());
   app.whenReady().then(async () => {
     config = loadConfig(); registerIpc(); setMenu(); await createWindow(); await bootServer(); await window.loadURL(origin);
+    checkForUpdates = configureUpdates(app, () => window, dialog);
     if (process.env.DESKTOP_SMOKE_REPORT) {
       const report = await require("./smoke.cjs").runSmoke(window, origin);
       writeJson(path.resolve(process.env.DESKTOP_SMOKE_REPORT), report);

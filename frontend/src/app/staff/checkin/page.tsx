@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { adminBookingApi, bookingApi } from "@/lib/api/endpoints";
 import type { BookingResponse } from "@/lib/api/types";
@@ -13,15 +13,15 @@ export default function StaffCheckinPage() {
 
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
-    const load = async () => {
+    const load = useCallback(async () => {
         setLoading(true);
         try {
             const status = tab === "checkin" ? "CONFIRMED" : "CHECKED_IN";
             const data = await adminBookingApi.list({ hotelId: user?.assignedHotelId, status }, token);
             setBookings(data);
         } finally { setLoading(false); }
-    };
-    useEffect(() => { if (user?.assignedHotelId) load(); }, [user, tab]);
+    }, [user?.assignedHotelId, tab]);
+    useEffect(() => { if (user?.assignedHotelId) void load(); }, [load, user?.assignedHotelId]);
 
     const handleAction = async (id: number) => {
         try {

@@ -12,7 +12,8 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
-    @EntityGraph(attributePaths = {"role", "assignedHotel"})
+    /** Nap san role + assignedHotel: bo loc JWT doc authorities ngoai session (lazy se gay 403 cho moi request co token). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"role", "assignedHotel"})
     Optional<User> findByEmail(String email);
 
     boolean existsByEmail(String email);

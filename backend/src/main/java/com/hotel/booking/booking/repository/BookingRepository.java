@@ -19,6 +19,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     Optional<Booking> findByCode(String code);
 
+    boolean existsByRoomTypeHotelIdAndStatusIn(Long hotelId, List<BookingStatus> statuses);
+
+    boolean existsByRoomTypeIdAndStatusIn(Long roomTypeId, List<BookingStatus> statuses);
+
+    List<BookingStatus> ACTIVE_STATUSES = List.of(
+            BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN);
+
     boolean existsByCode(String code);
 
     /** Dung cho BookingExpirationScheduler - quet cac hold da qua han 10 phut ma chua thanh toan */

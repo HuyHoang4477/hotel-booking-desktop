@@ -17,6 +17,7 @@ import java.io.IOException;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String HEADER = "Authorization";
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(JwtAuthenticationFilter.class);
     private static final String PREFIX = "Bearer ";
 
     private final JwtTokenProvider jwtTokenProvider;
@@ -34,7 +35,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try{
                 var principal = jwtTokenProvider.parseAndValidate(token, "ACCESS");
                 UserDetails userDetails = userDetailsService.loadUserByUsername(principal.email());
-                if (!userDetails.isEnabled() || !userDetails.isAccountNonLocked()) {
+                boolean revoked = userDetails instanceof CustomUserPrincipal cup
+                        && cup.getUser().isTokenRevoked(principal.issuedAt());
+                if (revoked || !userDetails.isEnabled() || !userDetails.isAccountNonLocked()) {
                     SecurityContextHolder.clearContext();
                     filterChain.doFilter(request, response);
                     return;
@@ -44,6 +47,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (Exception e){
+                log.warn("JWT bi tu choi tai {}: {} - {}", request.getRequestURI(), e.getClass().getSimpleName(), e.getMessage());
                 SecurityContextHolder.clearContext();
             }
         }

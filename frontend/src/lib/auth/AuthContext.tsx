@@ -1,7 +1,7 @@
 "use client";
 import {createContext, useCallback, useContext, useEffect, useState, type ReactNode} from "react";
 import {refreshSession} from "./session-fetch";
-export interface SessionUser {userId: number; email: string; role: "ROLE_GUEST" | "ROLE_STAFF" | "ROLE_ADMIN"; assignedHotelId?: number}
+export interface SessionUser {userId: number; email: string; role: "ROLE_GUEST" | "ROLE_STAFF" | "ROLE_ADMIN"; assignedHotelId?: number; fullName?: string; phone?: string | null}
 interface AuthContextValue {user: SessionUser | null; loading: boolean; reloadSession: () => Promise<void>; logout: () => Promise<void>}
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({children}: {children: ReactNode}) {

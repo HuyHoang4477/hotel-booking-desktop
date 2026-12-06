@@ -32,8 +32,10 @@ public class JwtTokenProvider {
     public JwtTokenProvider(JwtProperties jwtProperties) {
         this.jwtProperties = jwtProperties;
         String secret = jwtProperties.getSecret();
-        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalStateException("app.jwt.secret must be at least 32 bytes");
+        if (secret == null || secret.isBlank() || secret.startsWith("your_")
+                || secret.equals("change-this-secret-in-production-min-32-chars")
+                || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("JWT_SECRET phải là khóa ngẫu nhiên dài ít nhất 32 byte.");
         }
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
@@ -76,7 +78,8 @@ public class JwtTokenProvider {
             return new JwtPrincipal(
                     claims.get(CLAIM_USER_ID, Long.class),
                     claims.getSubject(),
-                    claims.get(CLAIM_ROLE, String.class)
+                    claims.get(CLAIM_ROLE, String.class),
+                    claims.getIssuedAt() == null ? null : claims.getIssuedAt().toInstant()
             );
         } catch (ExpiredJwtException e) {
             throw new InvalidTokenException("Token da het han");
@@ -85,7 +88,9 @@ public class JwtTokenProvider {
         }
     }
 
-    public record JwtPrincipal(Long userId, String email, String role){
-
+    public record JwtPrincipal(Long userId, String email, String role, Instant issuedAt){
+        public JwtPrincipal(Long userId, String email, String role) {
+            this(userId, email, role, null);
+        }
     }
 }

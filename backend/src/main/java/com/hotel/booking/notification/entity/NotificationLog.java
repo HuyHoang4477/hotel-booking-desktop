@@ -33,4 +33,13 @@ public class NotificationLog extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private NotificationStatus status;
+
+    @Column(name = "payment_id")
+    private Long paymentId;
+
+    @Column(name = "attempts", nullable = false)
+    private int attempts;
+
+    @Column(name = "next_attempt_at")
+    private java.time.Instant nextAttemptAt;
 }

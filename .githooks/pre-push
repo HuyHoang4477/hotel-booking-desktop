@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+
+maven_bin=$(git config --local --get luxstay.mavenBin || true)
+if [ -n "$maven_bin" ]; then
+  if command -v cygpath >/dev/null 2>&1; then
+    maven_bin=$(cygpath -u "$maven_bin")
+  fi
+  export PATH="$maven_bin:$PATH"
+fi
+
+exec npm run test:unit

@@ -1,6 +1,7 @@
 package com.hotel.booking.report.controller;
 
 import com.hotel.booking.report.dto.OccupancyReportResponse;
+import com.hotel.booking.report.dto.RevenueReportResponse;
 import com.hotel.booking.report.service.ReportGroupBy;
 import com.hotel.booking.report.service.ReportService;
 import java.time.LocalDate;
@@ -34,5 +35,15 @@ public class ReportController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return reportService.occupancyReport(hotelId, groupBy, from, to);
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/revenue")
+    public RevenueReportResponse revenue(
+            @RequestParam Long hotelId,
+            @RequestParam(defaultValue = "MONTH") ReportGroupBy groupBy,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return reportService.revenueReport(hotelId, groupBy, from, to);
     }
 }

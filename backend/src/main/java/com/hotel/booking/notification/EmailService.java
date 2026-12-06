@@ -1,5 +1,6 @@
 package com.hotel.booking.notification;
 
+import com.hotel.booking.common.exception.EmailDeliveryException;
 import com.hotel.booking.config.OtpProperties;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -9,20 +10,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
-/**
- * Gui email qua Gmail SMTP - muc 13.2 tai lieu thiet ke.
- *
- * sendOtpEmail() la @Async fire-and-forget (khong ai theo doi ket qua, chi
- * can khong lam cham request dang ky). Cac method con lai la DONG BO va
- * NEM LOI khi that bai, de NotificationService (goi cac method nay ben
- * trong method @Async cua chinh no) biet chinh xac de ghi NotificationLog
- * la SENT hay FAILED - xem NotificationService.
- */
 @Service
 public class EmailService {
 
@@ -38,24 +29,37 @@ public class EmailService {
         this.otpProperties = otpProperties;
     }
 
-    @Async("mailExecutor")
+    /**
+     * Gui OTP DONG BO: neu khong gui duoc thi nem {@link EmailDeliveryException}
+     * de nguoi dung biet that su, thay vi tin rang email da duoc gui.
+     */
     public void sendOtpEmail(String toEmail, String fullName, String otpCode) {
+        sendOtp(toEmail, fullName, otpCode, false, "Xác thực tài khoản");
+    }
+
+    /** Gui OTP dat lai mat khau (dong bo, nem EmailDeliveryException khi that bai). */
+    public void sendPasswordResetEmail(String toEmail, String fullName, String otpCode) {
+        sendOtp(toEmail, fullName, otpCode, true, "Đặt lại mật khẩu");
+    }
+
+    private void sendOtp(String toEmail, String fullName, String otpCode, boolean passwordReset, String title) {
+        String subject = "[LuxStay] " + title;
         try {
             Context context = new Context();
             context.setVariable("fullName", fullName);
             context.setVariable("otpCode", otpCode);
             context.setVariable("ttlMinutes", otpProperties.getTtlSeconds() / 60);
+            context.setVariable("title", title);
+            context.setVariable("passwordReset", passwordReset);
 
-            String html = templateEngine.process("otp-email", context);
-            send(toEmail, "[Hotel Booking] Ma xac thuc tai khoan cua ban", html);
+            send(toEmail, subject, templateEngine.process("otp-email", context));
         } catch (Exception e) {
-            // Fire-and-forget: khong ai cho ket qua nen chi log, khong ném tiep.
-            log.error("Gui email OTP that bai toi {}: {}", toEmail, e.getMessage(), e);
+            log.warn("Gui email OTP bang template that bai toi {}: {}", toEmail, e.getMessage());
             try {
-                String fallbackHtml = buildOtpFallbackHtml(fullName, otpCode);
-                send(toEmail, "[Hotel Booking] Ma xac thuc tai khoan cua ban", fallbackHtml);
-            } catch (MessagingException fallbackException) {
-                log.error("Gui email OTP fallback that bai toi {}: {}", toEmail, fallbackException.getMessage(), fallbackException);
+                send(toEmail, subject, buildOtpFallbackHtml(fullName, otpCode, title));
+            } catch (Exception fallbackException) {
+                log.error("Gui email OTP that bai toi {}: {}", toEmail, fallbackException.getMessage(), fallbackException);
+                throw new EmailDeliveryException(fallbackException);
             }
         }
     }
@@ -86,14 +90,14 @@ public class EmailService {
         send(toEmail, "[Hotel Booking] Thanh toan thanh cong cho don " + bookingCode, html);
     }
 
-    private String buildOtpFallbackHtml(String fullName, String otpCode) {
+    private String buildOtpFallbackHtml(String fullName, String otpCode, String title) {
         return "<html><body style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;\">"
                 + "<h2>Xin chào " + org.springframework.web.util.HtmlUtils.htmlEscape(fullName) + "</h2>"
-                + "<p>Đây là mã OTP để xác thực tài khoản của bạn:</p>"
+                + "<p>Mã OTP của bạn dùng cho yêu cầu: " + title + ".</p>"
                 + "<div style=\"display: inline-block; padding: 16px 24px; font-size: 28px; font-weight: bold; letter-spacing: 8px; background: #f8f6f0; border: 1px solid #d4a853; border-radius: 10px;\">"
                 + otpCode
                 + "</div>"
-                + "<p>Mã này có hiệu lực trong 5 phút.</p>"
+                + "<p>Mã này có hiệu lực trong " + otpProperties.getTtlSeconds() / 60 + " phút.</p>"
                 + "</body></html>";
     }
 

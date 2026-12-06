@@ -31,7 +31,15 @@ public class GlobalExceptionHandler {
                         .message(fe.getDefaultMessage())
                         .build())
                 .toList();
-        return build(HttpStatus.BAD_REQUEST, "Du lieu khong hop le", request, fieldErrors);
+        return build(HttpStatus.BAD_REQUEST, "Dữ liệu không hợp lệ. Vui lòng kiểm tra các trường được đánh dấu.", request, fieldErrors);
+    }
+
+    @ExceptionHandler({org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class})
+    public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex, HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "Tham so yeu cau khong hop le", request, null);
     }
 
     @ExceptionHandler(BadCredentialsException.class)
@@ -49,10 +57,16 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.valueOf(ex.getStatusCode().value()), ex.getReason(), request, null);
     }
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleUploadTooLarge(
+            org.springframework.web.multipart.MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        return build(HttpStatus.PAYLOAD_TOO_LARGE, "Ảnh vượt quá 2 MB.", request, null);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception on request {}: {}", request.getRequestURI(), ex.getMessage(), ex);
-        return build(HttpStatus.INTERNAL_SERVER_ERROR, "Da xay ra loi he thong", request, null);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "Máy chủ gặp sự cố khi xử lý yêu cầu. Vui lòng thử lại sau.", request, null);
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, HttpServletRequest request, List<ErrorResponse.FieldErrorDetail> fieldErrors){

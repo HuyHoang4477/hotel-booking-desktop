@@ -2,15 +2,26 @@ package com.hotel.booking.availability.service;
 
 import com.hotel.booking.availability.entity.RoomAvailability;
 import com.hotel.booking.availability.repository.RoomAvailabilityRepository;
+import com.hotel.booking.common.exception.BadRequestException;
+import com.hotel.booking.common.exception.ConflictException;
 import com.hotel.booking.common.exception.InvalidDateRangeException;
 import com.hotel.booking.common.exception.OutOfStockException;
+import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.config.AvailabilityProperties;
+import com.hotel.booking.inventory.entity.Amenity;
 import com.hotel.booking.inventory.entity.RoomType;
+import com.hotel.booking.inventory.repository.HotelRepository;
 import com.hotel.booking.inventory.repository.RoomRepository;
 import com.hotel.booking.inventory.repository.RoomTypeRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,14 +39,17 @@ public class AvailabilityService {
     private final RoomRepository roomRepository;
     private final AvailabilityProperties availabilityProperties;
 
+    private final HotelRepository hotelRepository;
+
     public AvailabilityService(RoomAvailabilityRepository availabilityRepository,
                                RoomTypeRepository roomTypeRepository,
                                RoomRepository roomRepository,
-                               AvailabilityProperties availabilityProperties) {
+                               AvailabilityProperties availabilityProperties, HotelRepository hotelRepository) {
         this.availabilityRepository = availabilityRepository;
         this.roomTypeRepository = roomTypeRepository;
         this.roomRepository = roomRepository;
         this.availabilityProperties = availabilityProperties;
+        this.hotelRepository = hotelRepository;
     }
 
     /**
@@ -49,20 +63,22 @@ public class AvailabilityService {
      */
     @Transactional
     public void syncCapacityForRoomType(Long roomTypeId) {
-        RoomType roomType = roomTypeRepository.findById(roomTypeId)
-                .orElseThrow(() -> new IllegalArgumentException("RoomType khong ton tai: " + roomTypeId));
+        RoomType roomType = roomTypeRepository.lockActiveById(roomTypeId).orElse(null);
+        if (roomType == null) {
+            return;
+        }
 
-        long currentRoomCount = roomRepository.countByRoomTypeId(roomTypeId);
-        LocalDate from = LocalDate.now();
+        long currentRoomCount = roomRepository.countByRoomTypeIdAndActiveTrue(roomTypeId);
+        LocalDate from = today();
         LocalDate to = from.plusDays(availabilityProperties.getInitHorizonDays());
 
         List<RoomAvailability> existing =
                 availabilityRepository.lockForUpdate(roomTypeId, from, to);
 
         var existingByDate = existing.stream()
-                .collect(java.util.stream.Collectors.toMap(RoomAvailability::getDate, ra -> ra));
+                .collect(Collectors.toMap(RoomAvailability::getDate, ra -> ra));
 
-        List<RoomAvailability> toSave = new java.util.ArrayList<>();
+        List<RoomAvailability> toSave = new ArrayList<>();
         for (LocalDate date = from; date.isBefore(to); date = date.plusDays(1)) {
             RoomAvailability ra = existingByDate.get(date);
             if (ra == null) {
@@ -75,7 +91,10 @@ public class AvailabilityService {
             } else {
                 int delta = (int) currentRoomCount - ra.getTotalCount();
                 if (delta != 0) {
-                    int newAvailable = Math.max(0, Math.min((int) currentRoomCount, ra.getAvailableCount() + delta));
+                    int newAvailable = ra.getAvailableCount() + delta;
+                    if (newAvailable < 0) {
+                        throw new ConflictException("Không thể giảm số phòng vì còn đặt phòng ngày " + date + ".");
+                    }
                     ra.setTotalCount((int) currentRoomCount);
                     ra.setAvailableCount(newAvailable);
                     toSave.add(ra);
@@ -93,22 +112,43 @@ public class AvailabilityService {
     @Transactional(readOnly = true)
     public List<RoomTypeAvailabilityResult> search(Long hotelId, LocalDate checkIn, LocalDate checkOut,
                                                    int guests, int roomsRequested) {
+        return search(hotelId, checkIn, checkOut, guests, roomsRequested, null, null, Set.of());
+    }
+
+    @Transactional(readOnly = true)
+    public List<RoomTypeAvailabilityResult> search(Long hotelId, LocalDate checkIn, LocalDate checkOut,
+                                                   int guests, int roomsRequested, BigDecimal minPrice,
+                                                   BigDecimal maxPrice, Set<Long> amenityIds) {
         validateDateRange(checkIn, checkOut);
+        if ((minPrice != null && minPrice.signum() < 0) || (maxPrice != null && maxPrice.signum() < 0)
+                || (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0)) {
+            throw new BadRequestException("Khoảng giá không hợp lệ.");
+        }
+
+        if (checkOut.isAfter(horizonEnd())) {
+            return List.of();
+        }
 
         List<RoomType> candidates = hotelId != null
                 ? roomTypeRepository.findByHotelId(hotelId)
                 : roomTypeRepository.findAll();
 
         return candidates.stream()
+                .filter(rt -> rt.isActive() && Boolean.TRUE.equals(rt.getHotel().getActive()))
                 .filter(rt -> rt.getMaxOccupancy() >= guests)
+                .filter(rt -> minPrice == null || rt.getBasePricePerNight().compareTo(minPrice) >= 0)
+                .filter(rt -> maxPrice == null || rt.getBasePricePerNight().compareTo(maxPrice) <= 0)
+                .filter(rt -> amenityIds.isEmpty() || rt.getAmenities().stream()
+                        .map(Amenity::getId).collect(Collectors.toSet())
+                        .containsAll(amenityIds))
                 .map(rt -> evaluate(rt, checkIn, checkOut, roomsRequested))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
     private RoomTypeAvailabilityResult evaluate(RoomType roomType, LocalDate checkIn, LocalDate checkOut,
                                                 int roomsRequested) {
-        long expectedDays = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
+        long expectedDays = ChronoUnit.DAYS.between(checkIn, checkOut);
         List<RoomAvailability> rows = availabilityRepository
                 .findByRoomTypeIdAndDateBetweenOrderByDate(roomType.getId(), checkIn, checkOut.minusDays(1));
 
@@ -151,9 +191,11 @@ public class AvailabilityService {
     @Transactional
     public void reserve(Long roomTypeId, LocalDate checkIn, LocalDate checkOut, int quantity) {
         validateDateRange(checkIn, checkOut);
+        ensureWithinHorizon(roomTypeId, checkOut);
+        lockBookable(roomTypeId);
 
         List<RoomAvailability> rows = availabilityRepository.lockForUpdate(roomTypeId, checkIn, checkOut);
-        long expectedDays = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
+        long expectedDays = ChronoUnit.DAYS.between(checkIn, checkOut);
         if (rows.size() != expectedDays) {
             throw new OutOfStockException(roomTypeId, checkIn);
         }
@@ -176,14 +218,69 @@ public class AvailabilityService {
      */
     @Transactional
     public void release(Long roomTypeId, LocalDate checkIn, LocalDate checkOut, int quantity) {
-        validateDateRange(checkIn, checkOut);
-
         List<RoomAvailability> rows = availabilityRepository.lockForUpdate(roomTypeId, checkIn, checkOut);
         for (RoomAvailability ra : rows) {
             int newAvailable = Math.min(ra.getTotalCount(), ra.getAvailableCount() + quantity);
             ra.setAvailableCount(newAvailable);
         }
         availabilityRepository.saveAll(rows);
+    }
+
+    private void lockBookable(Long roomTypeId) {
+        RoomType roomType = roomTypeRepository.findById(roomTypeId)
+                .orElseThrow(() -> new ResourceNotFoundException("RoomType", roomTypeId));
+        Long hotelId = roomType.getHotel().getId();
+        hotelRepository.lockActiveById(hotelId)
+                .orElseThrow(() -> new ConflictException("Khách sạn đã ngừng nhận đặt phòng."));
+        roomTypeRepository.lockBookableById(roomTypeId)
+                .orElseThrow(() -> new ConflictException("Loại phòng đã ngừng nhận đặt phòng."));
+    }
+
+    @Transactional
+    public void moveReservation(Long roomTypeId, LocalDate oldIn, LocalDate oldOut,
+                                LocalDate newIn, LocalDate newOut) {
+        validateDateRange(newIn, newOut);
+        ensureWithinHorizon(roomTypeId, newOut);
+        lockBookable(roomTypeId);
+        // Lock the combined range in date order, including for two concurrent moves in opposite directions.
+        LocalDate from = oldIn.isBefore(newIn) ? oldIn : newIn;
+        LocalDate to = oldOut.isAfter(newOut) ? oldOut : newOut;
+        var rows = availabilityRepository.lockForUpdate(roomTypeId, from, to);
+        long newNights = 0;
+        for (RoomAvailability row : rows) {
+            LocalDate date = row.getDate();
+            boolean inOld = !date.isBefore(oldIn) && date.isBefore(oldOut);
+            boolean inNew = !date.isBefore(newIn) && date.isBefore(newOut);
+            if (inNew) {
+                newNights++;
+            }
+            if (inNew && !inOld) {
+                if (row.getAvailableCount() == 0) {
+                    throw new OutOfStockException(roomTypeId, date);
+                }
+                row.setAvailableCount(row.getAvailableCount() - 1);
+            } else if (inOld && !inNew) {
+                row.setAvailableCount(Math.min(row.getTotalCount(), row.getAvailableCount() + 1));
+            }
+        }
+        if (newNights != ChronoUnit.DAYS.between(newIn, newOut)) {
+            throw new OutOfStockException(roomTypeId, newIn);
+        }
+    }
+
+    private void ensureWithinHorizon(Long roomTypeId, LocalDate checkOut) {
+        LocalDate horizonEnd = horizonEnd();
+        if (checkOut.isAfter(horizonEnd)) {
+            throw new OutOfStockException(roomTypeId, horizonEnd);
+        }
+    }
+
+    private LocalDate horizonEnd() {
+        return today().plusDays(availabilityProperties.getInitHorizonDays());
+    }
+
+    public static LocalDate today() {
+        return LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
     }
 
     private void validateDateRange(LocalDate checkIn, LocalDate checkOut) {
@@ -193,7 +290,7 @@ public class AvailabilityService {
         if (!checkOut.isAfter(checkIn)) {
             throw new InvalidDateRangeException("checkOut phai sau checkIn");
         }
-        if (checkIn.isBefore(LocalDate.now())) {
+        if (checkIn.isBefore(today())) {
             throw new InvalidDateRangeException("checkIn khong duoc o qua khu");
         }
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { adminUserApi, hotelApi } from "@/lib/api/endpoints";
 import type { UserResponse, HotelResponse, CreateStaffRequest } from "@/lib/api/types";
 
@@ -19,7 +19,7 @@ export default function AdminUsersPage() {
 
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
-    const load = async () => {
+    const load = useCallback(async () => {
         setLoading(true);
         try {
             const [uData, hData] = await Promise.all([
@@ -28,8 +28,8 @@ export default function AdminUsersPage() {
             ]);
             setUsers(uData); setHotels(hData);
         } finally { setLoading(false); }
-    };
-    useEffect(() => { load(); }, [filterRole]);
+    }, [filterRole]);
+    useEffect(() => { void load(); }, [load]);
 
     const handleCreateStaff = async (e: React.FormEvent) => {
         e.preventDefault(); setSaving(true);
@@ -78,7 +78,7 @@ export default function AdminUsersPage() {
                         <form onSubmit={handleCreateStaff} className="space-y-4">
                             <div><label className="label">Họ tên *</label><input className="input" value={form.fullName} onChange={(e) => setForm({...form, fullName: e.target.value})} required /></div>
                             <div><label className="label">Email *</label><input type="email" className="input" value={form.email} onChange={(e) => setForm({...form, email: e.target.value})} required /></div>
-                            <div><label className="label">Mật khẩu *</label><input type="password" className="input" value={form.password} onChange={(e) => setForm({...form, password: e.target.value})} required minLength={6} /></div>
+                            <div><label className="label">Mật khẩu *</label><input type="password" className="input" value={form.password} onChange={(e) => setForm({...form, password: e.target.value})} required minLength={8} /></div>
                             <div><label className="label">SĐT</label><input className="input" value={form.phone} onChange={(e) => setForm({...form, phone: e.target.value})} /></div>
                             <div>
                                 <label className="label">Khách sạn phụ trách *</label>

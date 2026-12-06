@@ -25,7 +25,7 @@ public class CreateStaffRequest {
     private String email;
 
     @NotBlank(message = "Mat khau khong duoc de trong")
-    @Size(min = 6, max = 100, message = "Mat khau phai tu 6 den 100 ky tu")
+    @Size(min = 8, max = 100, message = "Mat khau phai tu 8 den 100 ky tu")
     private String password;
 
     @Size(max = 10)

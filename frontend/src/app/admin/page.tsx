@@ -1,12 +1,10 @@
 "use client";
 
-import { useAuth } from "@/lib/auth/AuthContext";
 import { adminDashboardApi, hotelApi } from "@/lib/api/endpoints";
 import { useEffect, useState } from "react";
 import type { DashboardSummaryResponse, HotelResponse } from "@/lib/api/types";
 
 export default function AdminDashboardPage() {
-    const { user } = useAuth();
     const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null);
     const [hotels, setHotels] = useState<HotelResponse[]>([]);
     const [loading, setLoading] = useState(true);

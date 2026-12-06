@@ -1,31 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_BASE_URL } from "@/lib/api/client";
 import { getAccessToken } from "@/lib/auth/session";
-import { isSameOrigin } from "@/lib/http/origin";
-
-const ALLOWED_PREFIXES = new Set([
-    "auth",
-    "hotels",
-    "room-types",
-    "rooms",
-    "availability",
-    "bookings",
-    "payments",
-    "admin",
-    "reports",
-]);
-const MAX_BODY_BYTES = 1_048_576;
-
-function sanitizeSegments(segments: string[]): string[] | null {
-    if (!segments || segments.length === 0) return null;
-    if (!ALLOWED_PREFIXES.has(segments[0])) return null;
-    for (const seg of segments) {
-        if (!seg || seg === "." || seg === ".." || seg.includes("/") || seg.includes("\\") || seg.includes("\0")) {
-            return null;
-        }
-    }
-    return segments;
-}
+import { OFFLINE_MESSAGE, TIMEOUT_MESSAGE } from "@/lib/api/connection";
 
 async function proxy(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
     if (!["GET", "HEAD"].includes(request.method) && !isSameOrigin(request)) {
@@ -36,9 +12,11 @@ async function proxy(request: NextRequest, { params }: { params: Promise<{ path:
         return NextResponse.json({ message: "Đường dẫn API không hợp lệ" }, { status: 400 });
     }
     const token = await getAccessToken();
-    const headers = new Headers({ Accept: "application/json" });
-    if (!["GET", "HEAD"].includes(request.method)) {
-        headers.set("Content-Type", "application/json");
+    const contentType = request.headers.get("content-type") || "application/json";
+    const headers = new Headers({ "Content-Type": contentType });
+    const multipart = contentType.startsWith("multipart/form-data;");
+    if (multipart && Number(request.headers.get("content-length")) > 3 * 1024 * 1024) {
+        return NextResponse.json({ message: "Ảnh vượt quá 2 MB." }, { status: 413 });
     }
     if (token) headers.set("Authorization", `Bearer ${token}`);
     let body: string | undefined;
@@ -49,24 +27,25 @@ async function proxy(request: NextRequest, { params }: { params: Promise<{ path:
         }
     }
     try {
-        const upstream = await fetch(`${API_BASE_URL}/api/${safePath.map(encodeURIComponent).join("/")}${request.nextUrl.search}`, {
-            method: request.method, headers, cache: "no-store", redirect: "error",
-            body,
+        const upstream = await fetch(`${API_BASE_URL}/api/${(await params).path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`, {
+            method: request.method, headers, cache: "no-store", redirect: "manual",
+            signal: AbortSignal.timeout(12000),
+            body: ["GET", "HEAD"].includes(request.method) ? undefined
+                : multipart ? await request.arrayBuffer() : await request.text(),
         });
-        const rawContentType = upstream.headers.get("content-type") || "application/json";
-        const safeContentType = /^application\/([a-z0-9.+-]+\+)?json\b/i.test(rawContentType)
-            ? rawContentType
-            : "application/json; charset=utf-8";
-        return new NextResponse(upstream.status === 204 ? null : await upstream.text(), {
+        return new NextResponse(upstream.status === 204 ? null : upstream.body, {
             status: upstream.status,
             headers: {
-                "Content-Type": safeContentType,
-                "X-Content-Type-Options": "nosniff",
+                "Content-Type": upstream.headers.get("content-type") || "application/json",
                 "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
             },
         });
-    } catch {
-        return NextResponse.json({ message: "Không thể kết nối backend" }, { status: 502 });
+    } catch (err) {
+        const timeout = err instanceof Error && err.name === "TimeoutError";
+        return NextResponse.json({ message: timeout ? TIMEOUT_MESSAGE : OFFLINE_MESSAGE }, {
+            status: timeout ? 504 : 502,
+        });
     }
 }
 export { proxy as GET, proxy as POST, proxy as PUT, proxy as PATCH, proxy as DELETE };

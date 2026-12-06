@@ -1,7 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {decodeJwtPayload,isExpired} from "@/lib/auth/jwt";
-import {getExpectedOrigin,isSameOrigin} from "@/lib/http/origin";
-const rules=[{prefix:"/admin",roles:["ROLE_ADMIN"]},{prefix:"/staff",roles:["ROLE_STAFF","ROLE_ADMIN"]},{prefix:"/book",roles:["ROLE_GUEST","ROLE_STAFF","ROLE_ADMIN"]}];
+const rules=[{prefix:"/admin",roles:["ROLE_ADMIN"]},{prefix:"/staff",roles:["ROLE_STAFF","ROLE_ADMIN"]},{prefix:"/desktop/profile",roles:["ROLE_GUEST","ROLE_STAFF","ROLE_ADMIN"]},{prefix:"/book",roles:["ROLE_GUEST","ROLE_STAFF","ROLE_ADMIN"]}];
 export function middleware(request:NextRequest){
  const secret=process.env.DESKTOP_SECRET;
  if(process.env.DESKTOP_RUNTIME==="1"&&(!secret||request.headers.get("x-desktop-secret")!==secret))return new NextResponse("Forbidden",{status:403});

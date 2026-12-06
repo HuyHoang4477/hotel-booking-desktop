@@ -1,10 +1,8 @@
 # LuxStay Desktop
 
-Ứng dụng Electron cùng backend Spring Boot trong một repository tại `D:\hotel-booking-desktop`. Backend nằm trong `backend/`; bản gốc tại `D:\hotel-booking` giữ nguyên.
+LuxStay Desktop dùng Electron và Next.js cho giao diện, Spring Boot cho nghiệp vụ và PostgreSQL/Redis cho dữ liệu. Docker Compose chạy backend và các dịch vụ hỗ trợ. Máy khách cài LuxStay có thể kết nối tới một backend đã triển khai.
 
-## Backend trong repository
-
-Backend đã được sao chép vào `backend/`. Thư mục này chứa Spring Boot API, test và migration; có thể clone cùng ứng dụng desktop mà không phụ thuộc đường dẫn dự án gốc.
+## Cấu trúc
 
 ```text
 hotel-booking-desktop/
@@ -22,39 +20,32 @@ hotel-booking-desktop/
 Chạy toàn bộ dịch vụ server từ thư mục gốc:
 
 ```powershell
-# Lần đầu: sao chép .env.example thành .env và điền cấu hình (bắt buộc AI_SERVICE_TOKEN >= 32 ký tự).
+# Lần đầu: sao chép mẫu rồi điền cấu hình theo các bước bên dưới.
 Copy-Item .env.example .env
+```
+
+Compose khởi động PostgreSQL, Redis, backend ở cổng 8080 và AI service ở cổng 8091. Tạo khóa JWT riêng cho môi trường bằng lệnh sau rồi lưu vào `JWT_SECRET` trong `.env`:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Để tạo quản trị viên đầu tiên, điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` (ít nhất 8 ký tự) trước khi khởi động backend. Backend tạo tài khoản lúc khởi động nếu email đó chưa tồn tại. Khi chạy Maven trực tiếp, đặt các biến này trong `backend/.env`.
+
+Dùng cùng giá trị `AI_SERVICE_TOKEN` (ít nhất 32 ký tự) cho AI service và môi trường chạy Electron. Sau khi điền cấu hình, chạy:
+
+```powershell
 docker compose up -d --build
 docker compose ps
 ```
 
-Compose khởi động `hotel-postgres` (5432), `hotel-redis` (6379), `hotel-app` (backend, 8080) và `hotel-ai` (AI service, 8091). Frontend/Electron chạy trên máy bằng `npm start`; đặt `AI_SERVICE_TOKEN` của môi trường chạy frontend trùng giá trị trong `.env`.
-
-`.env` ở thư mục gốc chỉ dùng cho Docker Compose. `backend/.env` và `ai-service/.env` vẫn dùng khi chạy Java/Python trực tiếp. Mã nguồn dự án gốc `D:\hotel-booking` giữ nguyên.
-
-Xem [hướng dẫn backend](backend/README.md). Chỉ chạy một bộ backend khi dùng cổng và tên container mặc định của dự án gốc.
-
-## Đưa dự án lên Git
-
-Repository Git cục bộ dùng nhánh `codex/desktop`. Tệp môi trường thật, dependencies, build Java/Next.js, runtime, bộ cài và hồ sơ kiểm thử được bỏ qua. File `backend/.env.example` được giữ lại làm mẫu.
-
-Chạy các lệnh sau từ thư mục gốc sau khi kiểm tra danh sách thay đổi. Thay URL ví dụ bằng repository bạn muốn sử dụng:
-
-```powershell
-git status --short
-git add .
-git diff --cached --stat
-git commit -m "Add desktop application and Spring Boot backend"
-git remote add origin https://github.com/YOUR_ACCOUNT/YOUR_REPOSITORY.git
-git push -u origin codex/desktop
-```
+Xem [hướng dẫn backend](backend/README.md) và [hướng dẫn VNPay và thông báo](docs/PAYMENT_NOTIFICATION_SETUP.md).
 
 ## Chạy ứng dụng
 
 Chạy **1 lệnh duy nhất** từ thư mục gốc để tự bật Docker (`postgres`, `redis`, `backend`, `ai-service`), tự nạp `AI_SERVICE_TOKEN` từ `.env`, tự build giao diện nếu chưa có và mở cửa sổ LuxStay Desktop:
 
 ```powershell
-cd D:\hotel-booking-desktop
 npm run app
 ```
 
@@ -64,11 +55,11 @@ Hoặc mở `release\win-unpacked\LuxStay Desktop.exe`, hay cài bằng `release
 
 Backend mặc định là `http://localhost:8080`. Mở **Cài đặt kết nối** trong thanh bên để đổi địa chỉ rồi khởi động lại app. Cấu hình mặc định cho bộ cài ở `desktop.config.json`; cấu hình từng người dùng ở thư mục userData của Electron. Biến môi trường `HOTEL_API_URL` được ưu tiên cao nhất.
 
-Backend phải đang chạy cùng PostgreSQL và Redis. Email OTP và VNPay cần cấu hình phía backend như website hiện tại. Máy chủ Internet phải dùng HTTPS; HTTP chỉ dành cho loopback hoặc IPv4 mạng nội bộ.
+Backend phải đang chạy cùng PostgreSQL và Redis. Email OTP và VNPay cần cấu hình phía backend. Máy chủ Internet phải dùng HTTPS; HTTP chỉ dành cho loopback hoặc IPv4 mạng nội bộ.
 
 ## Phát triển và đóng gói
 
-Yêu cầu Node.js 22.16+ hoặc 24 và npm.
+Yêu cầu Node.js 24 và npm. Windows x64 dùng để đóng gói và chạy smoke test Electron.
 
 ```powershell
 npm ci
@@ -115,11 +106,31 @@ Mỗi lần chạy tạo khóa ngẫu nhiên cho giao tiếp loopback. Electron 
 
 Preload chỉ cung cấp các thao tác cụ thể: thông tin ứng dụng, đổi backend, khởi động lại, in, lưu PDF, mở VNPay. Renderer không có Node.js, sandbox và context isolation được bật, quyền thiết bị bị từ chối, điều hướng ngoài ứng dụng bị chặn. Không chia sẻ token sang trình duyệt thanh toán.
 
-## Giới hạn phát hành
+## Phát hành Windows và CI
 
-Bản 0.1.1 chưa có chữ ký số Windows và tự cập nhật. PDF là bản in trang hiện tại, không phải hóa đơn điện tử. Cần kiểm thử nghiệm thu với backend thật và VNPay Sandbox trước khi sử dụng vận hành.
+`npm run dist` tạo bộ cài thử nghiệm trong `release/`. `npm run dist:signed` yêu cầu chứng chỉ ký mã Windows, tên nhà phát hành và URL HTTPS của kênh cập nhật. Quy trình ký, xác minh và công bố tệp cập nhật được mô tả trong [hướng dẫn phát hành Windows](docs/WINDOWS_RELEASE.md).
 
-Frontend được sao chép từ dự án web rồi điều chỉnh riêng; các thay đổi tương lai giữa hai giao diện cần đồng bộ có chủ đích. Chỉ frontend desktop được nâng lên Next.js 15 và React 19; backend và website gốc giữ nguyên.
+## Kiểm thử và CI
+
+- **Trước khi push** chạy `npm run hooks:install` một lần cho mỗi bản clone để bật pre-push. Hook chạy `npm run test:unit` và dừng push nếu bất kỳ bộ unit test nào lỗi. Lệnh chạy độc lập và cần Node.js 24, Java 25, Maven và Python trên PATH.
+- **Khi push lên nhánh** GitHub Actions chạy lại unit test cho Electron, backend và AI service.
+- **Sau khi merge PR** GitHub Actions chạy `mvn verify` với Testcontainers và Playwright Chromium. Khi đích merge là `main`, CI cũng chạy lint, typecheck, audit, kiểm tra mã AI và smoke test bản Windows đóng gói.
+
+Nếu Maven nằm trong IDE, dùng `git config --local luxstay.mavenBin "<đường dẫn thư mục bin của Maven>"` để hook tìm Maven trong bản clone đó.
+
+Để chạy Playwright cục bộ, bật Docker Compose v2 và chạy:
+
+```powershell
+npm ci
+npm --prefix frontend ci
+mvn --batch-mode -f backend/pom.xml package -DskipTests
+npx playwright install --only-shell chromium
+npm run test:e2e
+```
+
+Mỗi lần chạy có PostgreSQL, Redis và tài khoản thử riêng. Playwright khởi động Spring Boot và Next.js trên loopback, rồi xác minh tìm/giữ/đổi/hủy phòng, đặt tại quầy và nhận/trả phòng, phân quyền cùng xuất CSV. Kết quả nằm trong `verification/playwright/` và được lưu làm artifact trên GitHub Actions. Dùng `npm run test:e2e -- --grep staff` để chạy riêng ca lễ tân.
+
+Giao diện hiển thị theo dõi kết nối và nút thử lại khi backend ngoại tuyến hoặc chưa sẵn sàng. Các nghiệp vụ cần backend hoạt động.
 
 ## Font giao diện
 

@@ -34,6 +34,15 @@ public class User extends BaseEntity {
     @JoinColumn(name = "role_id", nullable = false)
     private Role role;
 
+    /** Token (JWT) cap truoc thoi diem nay bi coi la het hieu luc (sau doi/dat lai mat khau). */
+    @Column(name = "password_changed_at")
+    private java.time.Instant passwordChangedAt;
+
+    public boolean isTokenRevoked(java.time.Instant issuedAt) {
+        return passwordChangedAt != null && issuedAt != null
+                && issuedAt.isBefore(passwordChangedAt.truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+    }
+
     /*Chi dung cho STAFF. GUEST/ADMIN de null */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_hotel_id")

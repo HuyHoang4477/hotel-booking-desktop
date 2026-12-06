@@ -10,5 +10,5 @@ export function errorResponse(err: unknown) {
         );
     }
     console.error("Loi khong mong doi trong Route Handler:", err);
-    return NextResponse.json({ message: "Da xay ra loi he thong" }, { status: 500 });
+    return NextResponse.json({ message: "Máy chủ gặp sự cố khi xử lý yêu cầu. Vui lòng thử lại sau." }, { status: 500 });
 }
