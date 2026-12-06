@@ -50,6 +50,101 @@ def _totals(report):
     }
 
 
+def _staff_insights(groups, date):
+    insights = []
+    pending_count = len(groups["pending"])
+    arrivals_count = len(groups["arrivals"])
+    departures_count = len(groups["departures"])
+    inhouse_count = len(groups["inhouse"])
+    if pending_count > 0:
+        insights.append({
+            "level": "warning",
+            "title": f"{pending_count} đơn chờ thanh toán nhận phòng ngày {date}",
+            "detail": "Lễ tân nên liên hệ khách xác nhận hoặc nhắc hoàn tất thanh toán trước khi hết hạn giữ chỗ.",
+        })
+    if arrivals_count > 0 or departures_count > 0:
+        insights.append({
+            "level": "info",
+            "title": f"Lịch luân chuyển: {arrivals_count} nhận · {departures_count} trả phòng",
+            "detail": f"Hiện có {inhouse_count} đơn đang lưu trú. Ưu tiên dọn phòng sớm cho các lượt check-out để kịp đón khách mới.",
+        })
+    elif pending_count == 0:
+        insights.append({
+            "level": "positive",
+            "title": "Lịch lễ tân thông thoáng",
+            "detail": f"Chưa có lượt nhận/trả phòng hoặc đơn chờ thanh toán phát sinh cho ngày {date}.",
+        })
+    return insights
+
+
+def _summary_insights(summary, metric):
+    insights = []
+    if metric == "revenue":
+        today_rev = summary["revenueToday"]
+        month_rev = summary["revenueThisMonth"]
+        if today_rev > 0 and month_rev > 0:
+            share = today_rev * 100 / month_rev
+            insights.append({
+                "level": "positive",
+                "title": f"Hôm nay đóng góp {share:.1f}% doanh thu tháng",
+                "detail": f"Doanh thu hôm nay đạt {money(today_rev)} trên tổng {money(month_rev)} tháng hiện tại.",
+            })
+        elif today_rev == 0:
+            insights.append({
+                "level": "info",
+                "title": "Chưa phát sinh doanh thu mới hôm nay",
+                "detail": f"Tổng doanh thu tháng hiện tại đang ở mức {money(month_rev)}.",
+            })
+    else:
+        hotels = summary["totalHotels"]
+        rooms = summary["totalRooms"]
+        avg = (rooms / hotels) if hotels else 0
+        insights.append({
+            "level": "positive" if summary["totalBookingsToday"] > 0 else "info",
+            "title": f"{summary['totalBookingsToday']} đơn mới hôm nay · {rooms} phòng / {hotels} khách sạn",
+            "detail": f"Trung bình {avg:.1f} phòng mỗi khách sạn; tổng cộng {summary['totalBookingsAll']} đơn và {summary['totalUsers']} tài khoản trong hệ thống.",
+        })
+    return insights
+
+
+def _occupancy_insights(primary, delta):
+    insights = []
+    rate = primary["occupancyRate"]
+    if rate is not None:
+        if rate < 40:
+            insights.append({
+                "level": "warning",
+                "title": f"Công suất thấp ({rate:.1f}%)",
+                "detail": "Tỷ lệ lấp đầy dưới 40% — còn nhiều phòng trống, nên cân nhắc chạy ưu đãi hoặc gói combo cuối tuần.",
+            })
+        elif rate >= 85:
+            insights.append({
+                "level": "positive",
+                "title": f"Công suất cao ({rate:.1f}%)",
+                "detail": "Khách sạn gần kín phòng — cần theo dõi sát đơn chờ thanh toán để tránh giữ chỗ ảo.",
+            })
+        else:
+            insights.append({
+                "level": "info",
+                "title": f"Công suất ở mức ổn định ({rate:.1f}%)",
+                "detail": f"Đã khai thác {primary['bookedRoomNights']}/{primary['totalRoomNights']} đêm phòng trong kỳ.",
+            })
+    if delta is not None:
+        if delta >= 5:
+            insights.append({
+                "level": "positive",
+                "title": f"Tăng trưởng +{delta:.2f} điểm %",
+                "detail": "Công suất kỳ chính tăng rõ rệt so với kỳ so sánh.",
+            })
+        elif delta <= -5:
+            insights.append({
+                "level": "warning",
+                "title": f"Sụt giảm {abs(delta):.2f} điểm %",
+                "detail": "Công suất giảm đáng kể so với kỳ so sánh — nên rà soát lại giá bán và chiến dịch thu hút khách.",
+            })
+    return insights
+
+
 class Operations:
     def __init__(self, config, hotel_client, now):
         self.config, self.hotel_client, self.now = config, hotel_client, now
@@ -199,6 +294,7 @@ class Operations:
             }
         return _result("staff", answer, state, {
             "table": table, "metrics": metrics,
+            "insights": _staff_insights(groups, date),
             "totalRows": None if input_value["task"] == "summary" else len(groups[input_value["task"]]),
             "sources": [_source("Danh sách đơn theo quyền khách sạn", "/api/admin/bookings")],
             "retrievedAt": iso_timestamp(self.now()),
@@ -238,6 +334,7 @@ class Operations:
             return _result("report", answer, state, {
                 "metrics": metrics, "table": {"columns": ["Chỉ số", "Giá trị"],
                                                "rows": [[item["label"], item["value"]] for item in metrics]},
+                "insights": _summary_insights(summary, input_value["metric"]),
                 "sources": [_source("Tổng hợp quản trị", "/api/admin/dashboard/summary")],
                 "retrievedAt": iso_timestamp(self.now()),
             })
@@ -292,8 +389,10 @@ class Operations:
                           percentage(secondary["occupancyRate"])],
                      ]}
         answer += " Tỷ lệ được tính theo tổng đêm phòng có dữ liệu, không lấy trung bình các tỷ lệ và không suy đoán nguyên nhân tăng/giảm."
+        delta_val = comparison["differencePercentagePoints"] if comparison else None
         return _result("report", answer, state, {
             "metrics": metrics, "table": table, "comparison": comparison,
+            "insights": _occupancy_insights(primary, delta_val),
             "sources": [_source("Báo cáo công suất", "/api/reports/occupancy")],
             "retrievedAt": iso_timestamp(self.now()),
         })
