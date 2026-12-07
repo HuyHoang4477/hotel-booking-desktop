@@ -1,33 +1,43 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth } from "@/lib/auth/AuthContext";
 import { roomApi, roomTypeApi } from "@/lib/api/endpoints";
 import type { RoomResponse, RoomTypeResponse } from "@/lib/api/types";
+import { StaffHotelPicker, useStaffHotel } from "@/lib/staff/useStaffHotel";
 
 const STATUS_COLORS: Record<string, string> = { AVAILABLE: "badge-success", OCCUPIED: "badge-info", CLEANING: "badge-warning", MAINTENANCE: "badge-danger" };
 const STATUS_LABELS: Record<string, string> = { AVAILABLE: "Trống", OCCUPIED: "Có khách", CLEANING: "Dọn phòng", MAINTENANCE: "Bảo trì" };
 
 export default function StaffRoomsPage() {
-    const { user } = useAuth();
+    const { isAdmin, hotelId, hotels, setSelectedHotelId, ready } = useStaffHotel();
     const [roomTypes, setRoomTypes] = useState<RoomTypeResponse[]>([]);
     const [selectedRoomTypeId, setSelectedRoomTypeId] = useState<number | undefined>();
     const [rooms, setRooms] = useState<RoomResponse[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
 
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
     useEffect(() => {
-        if (user?.assignedHotelId) {
-            roomTypeApi.list(user.assignedHotelId).then(setRoomTypes).finally(() => setLoading(false));
-        }
-    }, [user]);
+        if (!ready) return;
+        if (!hotelId) { setRoomTypes([]); setSelectedRoomTypeId(undefined); setRooms([]); return; }
+        let active = true;
+        roomTypeApi.list(hotelId).then(data => {
+            if (!active) return;
+            setRoomTypes(data);
+            setSelectedRoomTypeId(data[0]?.id);
+        }).catch(() => {});
+        return () => { active = false; };
+    }, [ready, hotelId]);
 
     useEffect(() => {
-        if (selectedRoomTypeId) {
-            setLoading(true);
-            roomApi.listByRoomType(selectedRoomTypeId, token).then(setRooms).finally(() => setLoading(false));
-        }
+        if (!selectedRoomTypeId) { setRooms([]); return; }
+        let active = true;
+        setLoading(true);
+        roomApi.listByRoomType(selectedRoomTypeId, token)
+            .then(data => { if (active) setRooms(data); })
+            .catch(() => {})
+            .finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
     }, [selectedRoomTypeId]);
 
     const handleStatusChange = async (roomId: number, status: RoomResponse["status"]) => {
@@ -37,7 +47,10 @@ export default function StaffRoomsPage() {
 
     return (
         <div className="space-y-6">
-            <h1 className="text-2xl font-bold text-navy-900">Quản lý trạng thái Phòng</h1>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <h1 className="text-2xl font-bold text-navy-900">Quản lý trạng thái Phòng</h1>
+                <StaffHotelPicker isAdmin={isAdmin} hotels={hotels} hotelId={hotelId} onChange={setSelectedHotelId} />
+            </div>
 
             <select className="input !w-auto" value={selectedRoomTypeId ?? ""} onChange={(e) => setSelectedRoomTypeId(Number(e.target.value) || undefined)}>
                 <option value="">Chọn loại phòng</option>

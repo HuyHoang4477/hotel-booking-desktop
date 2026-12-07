@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useAuth } from "@/lib/auth/AuthContext";
 import { adminBookingApi, bookingApi } from "@/lib/api/endpoints";
 import type { BookingResponse } from "@/lib/api/types";
+import { StaffHotelPicker, useStaffHotel } from "@/lib/staff/useStaffHotel";
 
 export default function StaffCheckinPage() {
-    const { user } = useAuth();
+    const { isAdmin, hotelId, hotels, setSelectedHotelId, ready } = useStaffHotel();
     const [bookings, setBookings] = useState<BookingResponse[]>([]);
     const [loading, setLoading] = useState(true);
     const [tab, setTab] = useState<"checkin" | "checkout">("checkin");
@@ -14,14 +14,17 @@ export default function StaffCheckinPage() {
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
     const load = useCallback(async () => {
+        if (!hotelId) { setBookings([]); setLoading(false); return; }
         setLoading(true);
         try {
             const status = tab === "checkin" ? "CONFIRMED" : "CHECKED_IN";
-            const data = await adminBookingApi.list({ hotelId: user?.assignedHotelId, status }, token);
+            const data = await adminBookingApi.list({ hotelId, status }, token);
             setBookings(data);
+        } catch (err) {
+            console.error(err);
         } finally { setLoading(false); }
-    }, [user?.assignedHotelId, tab]);
-    useEffect(() => { if (user?.assignedHotelId) void load(); }, [load, user?.assignedHotelId]);
+    }, [hotelId, tab]);
+    useEffect(() => { if (ready) void load(); }, [ready, load]);
 
     const handleAction = async (id: number) => {
         try {
@@ -33,14 +36,23 @@ export default function StaffCheckinPage() {
 
     return (
         <div className="space-y-6">
-            <h1 className="text-2xl font-bold text-navy-900">Check-in / Check-out</h1>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <h1 className="text-2xl font-bold text-navy-900">Check-in / Check-out</h1>
+                <StaffHotelPicker isAdmin={isAdmin} hotels={hotels} hotelId={hotelId} onChange={setSelectedHotelId} />
+            </div>
 
             <div className="flex gap-2">
-                <button onClick={() => setTab("checkin")} className={`btn ${tab === "checkin" ? "btn-primary" : "btn-secondary"}`}>
-                    🔑 Check-in ({tab === "checkin" ? bookings.length : "..."})
+                <button onClick={() => setTab("checkin")} className={`btn inline-flex items-center gap-2 ${tab === "checkin" ? "btn-primary" : "btn-secondary"}`}>
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" />
+                    </svg>
+                    Check-in ({tab === "checkin" ? bookings.length : "..."})
                 </button>
-                <button onClick={() => setTab("checkout")} className={`btn ${tab === "checkout" ? "btn-primary" : "btn-secondary"}`}>
-                    🚪 Check-out ({tab === "checkout" ? bookings.length : "..."})
+                <button onClick={() => setTab("checkout")} className={`btn inline-flex items-center gap-2 ${tab === "checkout" ? "btn-primary" : "btn-secondary"}`}>
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+                    </svg>
+                    Check-out ({tab === "checkout" ? bookings.length : "..."})
                 </button>
             </div>
 
@@ -67,7 +79,7 @@ export default function StaffCheckinPage() {
                             </p>
                             <button onClick={() => handleAction(b.id)}
                                 className={`mt-4 w-full ${tab === "checkin" ? "btn-primary" : "btn-secondary"}`}>
-                                {tab === "checkin" ? "✅ Xác nhận Check-in" : "🔓 Xác nhận Check-out"}
+                                {tab === "checkin" ? "Xác nhận Check-in" : "Xác nhận Check-out"}
                             </button>
                         </div>
                     ))}
