@@ -18,6 +18,7 @@ export default function HotelDetailPage() {
     const [roomTypes, setRoomTypes] = useState<RoomTypeResponse[]>([]);
     const [loading, setLoading] = useState(true);
     const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+    const [previewRoom, setPreviewRoom] = useState<RoomTypeResponse | null>(null);
 
     useEffect(() => {
         Promise.all([
@@ -161,13 +162,18 @@ export default function HotelDetailPage() {
                 <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
                     {roomTypes.map((rt) => (
                         <div key={rt.id} className="card overflow-hidden flex flex-col group transition-all duration-300 hover:shadow-xl">
-                            {/* Room Image */}
-                            <div className="relative h-48 w-full overflow-hidden bg-navy-900">
+                            {/* Room Image (clickable to preview details) */}
+                            <button
+                                type="button"
+                                onClick={() => setPreviewRoom(rt)}
+                                className="relative h-52 w-full overflow-hidden bg-navy-900 text-left focus:outline-none"
+                                aria-label={`Xem chi tiết phòng ${rt.name}`}
+                            >
                                 {rt.imageUrl ? (
-                                    <Image unoptimized width={960} height={640}
+                                    <Image unoptimized width={1024} height={768}
                                         src={rt.imageUrl}
                                         alt={rt.name}
-                                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                                         loading="lazy"
                                     />
                                 ) : (
@@ -177,17 +183,24 @@ export default function HotelDetailPage() {
                                         </svg>
                                     </div>
                                 )}
-                                <div className="absolute top-3 right-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
+                                <div className="absolute top-3 right-3 rounded-full bg-black/65 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
                                     {rt.standardOccupancy}–{rt.maxOccupancy} khách
                                 </div>
-                            </div>
+                                <div className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#1f4b38] opacity-0 shadow-sm backdrop-blur-sm transition-opacity group-hover:opacity-100">
+                                    Xem chi tiết phòng
+                                </div>
+                            </button>
 
                             {/* Room Details */}
                             <div className="flex flex-1 flex-col justify-between p-6">
                                 <div>
-                                    <h3 className="font-heading text-xl font-bold text-navy-900 group-hover:text-brand-600 transition-colors">
+                                    <button
+                                        type="button"
+                                        onClick={() => setPreviewRoom(rt)}
+                                        className="text-left font-heading text-xl font-bold text-navy-900 hover:text-brand-600 transition-colors"
+                                    >
                                         {rt.name}
-                                    </h3>
+                                    </button>
                                     {rt.description && (
                                         <p className="mt-2 text-sm text-gray-500 line-clamp-2 leading-relaxed">
                                             {rt.description}
@@ -203,6 +216,13 @@ export default function HotelDetailPage() {
                                                 {formatPrice(rt.basePricePerNight)}
                                             </p>
                                         </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPreviewRoom(rt)}
+                                            className="text-xs font-semibold text-[#1f4b38] hover:underline"
+                                        >
+                                            Chi tiết →
+                                        </button>
                                     </div>
 
                                     <Link
@@ -215,6 +235,96 @@ export default function HotelDetailPage() {
                             </div>
                         </div>
                     ))}
+                </div>
+            )}
+
+            {/* ─── Room Detail Preview Modal ─────────────────────────── */}
+            {previewRoom && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+                    onClick={() => setPreviewRoom(null)}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={previewRoom.name}
+                >
+                    <div
+                        className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <button
+                            type="button"
+                            onClick={() => setPreviewRoom(null)}
+                            aria-label="Đóng chi tiết phòng"
+                            className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                        >
+                            ×
+                        </button>
+
+                        {previewRoom.imageUrl && (
+                            <div className="relative h-72 w-full bg-navy-900 sm:h-80">
+                                <Image
+                                    unoptimized
+                                    width={1024}
+                                    height={768}
+                                    src={previewRoom.imageUrl}
+                                    alt={previewRoom.name}
+                                    className="h-full w-full object-cover"
+                                />
+                            </div>
+                        )}
+
+                        <div className="p-6 space-y-5">
+                            <div>
+                                <p className="text-xs font-semibold uppercase tracking-wider text-[#8c6f3e]">{hotel.name}</p>
+                                <h2 className="mt-1 font-heading text-2xl font-bold text-navy-900">{previewRoom.name}</h2>
+                                <p className="mt-2 text-sm leading-relaxed text-gray-600">
+                                    {previewRoom.description || "Phòng nghỉ tiêu chuẩn cao cấp, đầy đủ tiện nghi hiện đại."}
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#e3eadc] bg-[#f7faf5] p-4 text-xs">
+                                <div>
+                                    <span className="text-gray-500">Sức chứa tiêu chuẩn / tối đa</span>
+                                    <p className="mt-1 font-semibold text-[#1f4b38]">{previewRoom.standardOccupancy} – {previewRoom.maxOccupancy} khách / phòng</p>
+                                </div>
+                                <div>
+                                    <span className="text-gray-500">Giờ nhận / trả phòng</span>
+                                    <p className="mt-1 font-semibold text-[#1f4b38]">Nhận từ 14:00 · Trả trước 12:00</p>
+                                </div>
+                            </div>
+
+                            <div>
+                                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Tiện nghi & Chính sách nổi bật</p>
+                                <div className="flex flex-wrap gap-2">
+                                    {["Wi-Fi tốc độ cao", "Buffet sáng cao cấp", "Điều hòa & Phòng tắm riêng", "Dịch vụ phòng 24/7", "Miễn phí hủy trước 24h"].map(tag => (
+                                        <span key={tag} className="rounded-full border border-[#d6e2cd] bg-[#f5f9f0] px-3 py-1 text-xs font-medium text-[#2c4d3e]">
+                                            {tag}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-gray-100 pt-4">
+                                <div>
+                                    <span className="text-xs text-gray-400">Giá mỗi đêm từ</span>
+                                    <p className="font-heading text-2xl font-bold text-brand-600">
+                                        {formatPrice(previewRoom.basePricePerNight)}
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button type="button" onClick={() => setPreviewRoom(null)} className="btn-secondary">
+                                        Đóng
+                                    </button>
+                                    <Link
+                                        href={`/search?hotelId=${hotel.id}&checkIn=&checkOut=&guests=${previewRoom.standardOccupancy}&rooms=1`}
+                                        className="btn-primary"
+                                    >
+                                        Chọn phòng này →
+                                    </Link>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             )}
 

@@ -49,6 +49,7 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
     ? { hotelId: initialHotelId, ...(initialHotelName ? { location: initialHotelName } : {}) }
     : {};
   const [mode, setMode] = useState<Mode>("chat");
+  const [promptsOpen, setPromptsOpen] = useState(true);
   const [messages, setMessages] = useState<Message[]>([]);
   const [message, setMessage] = useState("");
   const [context, setContext] = useState<Record<string, unknown>>(initialContext);
@@ -215,9 +216,8 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
         ...(staffAccess ? ["Tóm tắt công việc lễ tân hôm nay"] : []),
         ...(adminAccess ? ["Doanh thu toàn hệ thống tháng này là bao nhiêu?"] : []),
       ];
-  return <section className="ai-workspace">
-    <header className="ai-heading"><div><p className="ai-eyebrow">LUXSTAY · TRỢ LÝ CỦA BẠN</p><h1>Từ một câu hỏi,<br />đến lựa chọn phù hợp.</h1>
-      <p>Tìm nơi ở, so sánh lựa chọn và theo dõi công việc trong cùng một không gian.</p></div>
+  return <section className={"ai-workspace" + (mode === "chat" ? " ai-workspace-chat" : "")}>
+    <header className="ai-heading"><div><p className="ai-eyebrow">LUXSTAY · TRỢ LÝ CỦA BẠN</p><h1>Trợ lý đặt phòng & vận hành</h1></div>
       <span className={"ai-status ai-status-" + status}><i />{status === "ready" ? "Sẵn sàng hỗ trợ" : status === "structured" ? "Công cụ tra cứu sẵn sàng" : status === "checking" ? "Đang kiểm tra kết nối" : "Chưa kết nối trợ lý"}</span>
     </header>
     {focusedHotel && <div className="ai-hotel-focus">
@@ -229,8 +229,16 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
     <nav className="ai-tabs" aria-label="Chức năng trợ lý">{modes.map(item =>
       <button type="button" key={item.id} aria-pressed={mode === item.id} disabled={busy} onClick={() => chooseMode(item.id)}>{item.label}</button>)}</nav>
     {error && <div className="ai-error" role="alert">{error}<button type="button" onClick={() => setError("")} aria-label="Đóng lỗi">×</button></div>}
-    {mode === "chat" && <div className="ai-chat-layout"><div className="ai-chat">
-      <div className="ai-chat-top"><span>Cuộc trò chuyện</span><button type="button" disabled={busy} onClick={() => { setMessages([]); setContext({}); setFocusedHotel(null); setSelected([]); setResult(null); setError(""); }}>Bắt đầu lại</button></div>
+    {mode === "chat" && <div className={"ai-chat-layout" + (promptsOpen ? " ai-prompts-open" : "")}><div className="ai-chat">
+      <div className="ai-chat-top">
+        <span>Cuộc trò chuyện</span>
+        <div className="ai-chat-top-actions">
+          <button type="button" className="ai-slide-toggle" aria-expanded={promptsOpen} onClick={() => setPromptsOpen(prev => !prev)}>
+            {promptsOpen ? "Ẩn gợi ý →" : "← Mở gợi ý"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => { setMessages([]); setContext({}); setFocusedHotel(null); setSelected([]); setResult(null); setError(""); }}>Bắt đầu lại</button>
+        </div>
+      </div>
       {!!activeFilterChips.length && <div className="ai-context-bar" aria-label="Ngữ cảnh đang ghi nhớ">
         <span className="ai-context-title">AI đang nhớ:</span>
         {activeFilterChips.map(chip => (
@@ -257,18 +265,21 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
         </div>)}
         <div ref={messagesEndRef} />
       </div>
-      {comparisonTools}
-      <form className="ai-composer" onSubmit={sendChat}><label className="sr-only" htmlFor="ai-message">Tin nhắn cho trợ lý</label>
-        <textarea id="ai-message" value={message} maxLength={2000} disabled={busy} onChange={event => setMessage(event.target.value)}
-          placeholder="Ví dụ: Tìm phòng Đà Nẵng cho 2 người, ngày 20–22/12/2026, dưới 1 triệu/đêm"
-          onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
-        <button className="ai-primary" disabled={busy || !message.trim()}>{busy ? "Đang xử lý…" : "Gửi câu hỏi"}<span aria-hidden="true">↗</span></button>
-      </form><p className="ai-footnote">Dữ liệu được kiểm tra từ hệ thống. Việc đặt, hủy và thanh toán cần xác nhận trong ứng dụng.</p>
-    </div><aside className="ai-prompts"><p className="ai-eyebrow">MỘT VÀI GỢI Ý</p><h2>Bắt đầu dễ dàng</h2>
+      <div className="ai-composer-dock">
+        {comparisonTools}
+        <form className="ai-composer" onSubmit={sendChat}><label className="sr-only" htmlFor="ai-message">Tin nhắn cho trợ lý</label>
+          <textarea id="ai-message" rows={2} value={message} maxLength={2000} disabled={busy} onChange={event => setMessage(event.target.value)}
+            placeholder="Ví dụ: Tìm phòng Đà Nẵng cho 2 người, ngày 20–22/12/2026, dưới 1 triệu/đêm"
+            onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+          <button className="ai-primary" disabled={busy || !message.trim()}>{busy ? "Đang xử lý…" : "Gửi câu hỏi"}<span aria-hidden="true">↗</span></button>
+        </form>
+        <p className="ai-footnote">Dữ liệu được kiểm tra từ hệ thống. Việc đặt, hủy và thanh toán cần xác nhận trong ứng dụng.</p>
+      </div>
+    </div><aside className="ai-prompts" aria-hidden={!promptsOpen}><div className="ai-prompts-inner"><div className="ai-prompts-head"><p className="ai-eyebrow">MỘT VÀI GỢI Ý</p><button type="button" onClick={() => setPromptsOpen(false)} aria-label="Thu gọn gợi ý">×</button></div><h2>Bắt đầu dễ dàng</h2>
       {sidebarPrompts.map(prompt =>
         <button type="button" key={prompt} disabled={busy} onClick={() => void run("chat", { message: prompt, context }, prompt)}>{prompt}<span aria-hidden="true">↗</span></button>)}
       <div className="ai-prompt-note"><strong>Rõ điều kiện, dễ lựa chọn.</strong><p>Khi thiếu thông tin, AI sẽ hiện nút chọn nhanh ngay dưới câu trả lời. Nếu hết phòng hoặc vượt ngân sách, AI tự đề xuất phương án thay thế gần nhất.</p></div>
-    </aside></div>}
+    </div></aside></div>}
     {mode === "search" && <div className="ai-panel"><h2>Một vài thông tin cho chuyến đi</h2>
       <form onSubmit={submitSearch} className="ai-form-grid">
         <label className="ai-wide">Địa điểm hoặc tên khách sạn<input required value={form.location} maxLength={120} placeholder="Đà Nẵng, Hà Nội…" onChange={event => setForm({ ...form, location: event.target.value })} /></label>

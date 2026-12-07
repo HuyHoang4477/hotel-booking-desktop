@@ -1,45 +1,50 @@
 "use client";
 
-import { useAuth } from "@/lib/auth/AuthContext";
 import { adminDashboardApi, adminBookingApi } from "@/lib/api/endpoints";
 import { useEffect, useState } from "react";
 import type { DashboardTimelineResponse, BookingResponse } from "@/lib/api/types";
+import { StaffHotelPicker, useStaffHotel } from "@/lib/staff/useStaffHotel";
 
 export default function StaffDashboardPage() {
-    const { user } = useAuth();
+    const { isAdmin, hotelId, hotels, setSelectedHotelId, ready } = useStaffHotel();
     const [timeline, setTimeline] = useState<DashboardTimelineResponse | null>(null);
     const [recentBookings, setRecentBookings] = useState<BookingResponse[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const load = async () => {
-            const token = ""; // HttpOnly session is attached by the Next.js API proxy.
-            const hotelId = user?.assignedHotelId;
-            if (!hotelId) { setLoading(false); return; }
+        if (!ready) return;
+        if (!hotelId) { setLoading(false); return; }
+        let active = true;
+        setLoading(true);
+        const token = ""; // HttpOnly session is attached by the Next.js API proxy.
+        const today = new Date().toISOString().slice(0, 10);
+        const future = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
 
-            const today = new Date().toISOString().slice(0, 10);
-            const future = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+        Promise.all([
+            adminDashboardApi.timeline({ hotelId, from: today, to: future }, token),
+            adminBookingApi.list({ hotelId }, token),
+        ]).then(([tl, bk]) => {
+            if (!active) return;
+            setTimeline(tl);
+            setRecentBookings(bk.slice(0, 10));
+        }).catch(err => console.error(err))
+        .finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
+    }, [ready, hotelId]);
 
-            try {
-                const [tl, bk] = await Promise.all([
-                    adminDashboardApi.timeline({ hotelId, from: today, to: future }, token),
-                    adminBookingApi.list({ hotelId }, token),
-                ]);
-                setTimeline(tl);
-                setRecentBookings(bk.slice(0, 10));
-            } catch (err) { console.error(err); }
-            finally { setLoading(false); }
-        };
-        if (user) load();
-    }, [user]);
+    if (!ready) return <div className="space-y-4">{[...Array(4)].map((_, i) => <div key={i} className="h-20 skeleton rounded-lg" />)}</div>;
 
-    if (!user?.assignedHotelId) {
+    if (!hotelId) {
         return (
             <div className="flex items-center justify-center min-h-[400px]">
                 <div className="card-static p-8 text-center">
-                    <p className="text-4xl mb-4">⚠️</p>
+                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-[#ede1c8] bg-[#faf5ea] text-[#8d6d3b]">
+                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9" /><path d="M12 8v4.5M12 16h.01" />
+                        </svg>
+                    </div>
                     <h2 className="text-lg font-semibold text-gray-900">Chưa được gán khách sạn</h2>
-                    <p className="mt-2 text-sm text-gray-500">Vui lòng liên hệ Admin để được gán khách sạn phụ trách.</p>
+                    <p className="mt-2 text-sm text-gray-500">Vui lòng liên hệ Admin để được gán khách sạn phụ trách tại mục Người dùng.</p>
                 </div>
             </div>
         );
@@ -56,9 +61,12 @@ export default function StaffDashboardPage() {
 
     return (
         <div className="space-y-8">
-            <div>
-                <h1 className="text-2xl font-bold text-navy-900">Staff Dashboard</h1>
-                <p className="mt-1 text-sm text-gray-500">{timeline?.hotelName} — 14 ngày tới</p>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold text-navy-900">Tổng quan lễ tân</h1>
+                    <p className="mt-1 text-sm text-gray-500">{timeline?.hotelName} — 14 ngày tới</p>
+                </div>
+                <StaffHotelPicker isAdmin={isAdmin} hotels={hotels} hotelId={hotelId} onChange={setSelectedHotelId} />
             </div>
 
             {/* Timeline */}
