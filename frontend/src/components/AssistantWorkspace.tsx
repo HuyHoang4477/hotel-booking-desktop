@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { useAuth, type SessionUser } from "@/lib/auth/AuthContext";
 import { sessionFetch } from "@/lib/auth/session-fetch";
@@ -69,6 +70,7 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
   const [staffDate, setStaffDate] = useState(today);
   const [reportForm, setReportForm] = useState({ metric: "occupancy", hotelId: "", from: "", to: "", compareFrom: "", compareTo: "", groupBy: "MONTH", period: "this_month" });
   const [comparePeriods, setComparePeriods] = useState(false);
+  const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const operationPending = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -77,6 +79,7 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy]);
+  useEffect(() => { setToolbarHost(document.getElementById("assistant-toolbar-tabs")); }, []);
   useEffect(() => {
     const controller = new AbortController();
     void fetch("/api/ai/status", { cache: "no-store", signal: controller.signal }).then(async response => {
@@ -217,24 +220,25 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
         ...(adminAccess ? ["Doanh thu toàn hệ thống tháng này là bao nhiêu?"] : []),
       ];
   return <section className={"ai-workspace" + (mode === "chat" ? " ai-workspace-chat" : "")}>
-    <header className="ai-heading"><div><p className="ai-eyebrow">LUXSTAY · TRỢ LÝ CỦA BẠN</p><h1>Trợ lý đặt phòng & vận hành</h1></div>
+    {mode !== "chat" && <header className="ai-heading"><div><p className="ai-eyebrow">LUXSTAY · TRỢ LÝ CỦA BẠN</p><h1>Trợ lý đặt phòng & vận hành</h1></div>
       <span className={"ai-status ai-status-" + status}><i />{status === "ready" ? "Sẵn sàng hỗ trợ" : status === "structured" ? "Công cụ tra cứu sẵn sàng" : status === "checking" ? "Đang kiểm tra kết nối" : "Chưa kết nối trợ lý"}</span>
-    </header>
+    </header>}
     {focusedHotel && <div className="ai-hotel-focus">
       <span>✦ Đang tư vấn riêng cho: <strong>{focusedHotel.name}</strong></span>
       <button type="button" disabled={busy} onClick={() => clearContextKey(["hotelId", "location"])}>Tìm toàn hệ thống</button>
     </div>}
     {status === "structured" && <p className="ai-banner">Hội thoại AI chưa được bật. Bạn vẫn có thể tìm, so sánh phòng, đọc hướng dẫn và dùng các công cụ theo quyền tài khoản.</p>}
     {status === "offline" && <p className="ai-banner">Dịch vụ trợ lý chưa sẵn sàng. Hãy kiểm tra kết nối và thử lại.</p>}
-    <nav className="ai-tabs" aria-label="Chức năng trợ lý">{modes.map(item =>
+    {toolbarHost && createPortal(<nav className="ai-tabs" aria-label="Chức năng trợ lý">{modes.map(item =>
       <button type="button" key={item.id} aria-pressed={mode === item.id} disabled={busy} onClick={() => chooseMode(item.id)}>{item.label}</button>)}</nav>
+    , toolbarHost)}
     {error && <div className="ai-error" role="alert">{error}<button type="button" onClick={() => setError("")} aria-label="Đóng lỗi">×</button></div>}
-    {mode === "chat" && <div className={"ai-chat-layout" + (promptsOpen ? " ai-prompts-open" : "")}><div className="ai-chat">
+    {mode === "chat" && <div className="ai-chat-layout"><div className="ai-chat">
       <div className="ai-chat-top">
         <span>Cuộc trò chuyện</span>
-        <div className="ai-chat-top-actions">
+      <div className="ai-chat-top-actions">
           <button type="button" className="ai-slide-toggle" aria-expanded={promptsOpen} onClick={() => setPromptsOpen(prev => !prev)}>
-            {promptsOpen ? "Ẩn gợi ý →" : "← Mở gợi ý"}
+            {promptsOpen ? "Ẩn gợi ý" : "Một vài gợi ý"}
           </button>
           <button type="button" disabled={busy} onClick={() => { setMessages([]); setContext({}); setFocusedHotel(null); setSelected([]); setResult(null); setError(""); }}>Bắt đầu lại</button>
         </div>
@@ -248,11 +252,15 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
           </span>
         ))}
       </div>}
+      {promptsOpen && <div className="ai-prompts-inline" aria-label="Một vài gợi ý">
+        <span className="ai-prompts-inline-title">GỢI Ý</span>
+        {sidebarPrompts.map(prompt =>
+          <button type="button" key={prompt} disabled={busy} onClick={() => void run("chat", { message: prompt, context }, prompt)}>{prompt}<span aria-hidden="true">↗</span></button>)}
+      </div>}
       <div className="ai-messages" role="log" aria-label="Nội dung hội thoại">
         {!messages.length && <div className="ai-welcome"><span className="ai-symbol" aria-hidden="true">✦</span><h2>{focusedHotel ? `Hỏi bất cứ điều gì về ${focusedHotel.name}` : "Bạn đang tìm điều gì?"}</h2>
-          <p>{focusedHotel ? "Chọn nhanh ngày nhận/trả phòng hoặc đặt câu hỏi về hạng phòng, ngân sách và chính sách hủy." : "Cho tôi biết nơi bạn muốn đến, ngày ở và số khách. Hoặc bắt đầu từ một câu hỏi bên cạnh."}</p></div>}
+          <p>{focusedHotel ? "Chọn nhanh ngày nhận/trả phòng hoặc đặt câu hỏi về hạng phòng, ngân sách và chính sách hủy." : "Cho tôi biết nơi bạn muốn đến, ngày ở và số khách. Hoặc bắt đầu từ một gợi ý phía trên."}</p></div>}
         {messages.map((item, index) => <div className={"ai-message ai-message-" + item.role} key={index}>
-          <span className="ai-message-label">{item.role === "user" ? "Bạn" : "LuxStay"}</span>
           {item.result ? <AssistantResult
             result={item.result}
             selected={selected}
@@ -275,11 +283,7 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
         </form>
         <p className="ai-footnote">Dữ liệu được kiểm tra từ hệ thống. Việc đặt, hủy và thanh toán cần xác nhận trong ứng dụng.</p>
       </div>
-    </div><aside className="ai-prompts" aria-hidden={!promptsOpen}><div className="ai-prompts-inner"><div className="ai-prompts-head"><p className="ai-eyebrow">MỘT VÀI GỢI Ý</p><button type="button" onClick={() => setPromptsOpen(false)} aria-label="Thu gọn gợi ý">×</button></div><h2>Bắt đầu dễ dàng</h2>
-      {sidebarPrompts.map(prompt =>
-        <button type="button" key={prompt} disabled={busy} onClick={() => void run("chat", { message: prompt, context }, prompt)}>{prompt}<span aria-hidden="true">↗</span></button>)}
-      <div className="ai-prompt-note"><strong>Rõ điều kiện, dễ lựa chọn.</strong><p>Khi thiếu thông tin, AI sẽ hiện nút chọn nhanh ngay dưới câu trả lời. Nếu hết phòng hoặc vượt ngân sách, AI tự đề xuất phương án thay thế gần nhất.</p></div>
-    </div></aside></div>}
+    </div></div>}
     {mode === "search" && <div className="ai-panel"><h2>Một vài thông tin cho chuyến đi</h2>
       <form onSubmit={submitSearch} className="ai-form-grid">
         <label className="ai-wide">Địa điểm hoặc tên khách sạn<input required value={form.location} maxLength={120} placeholder="Đà Nẵng, Hà Nội…" onChange={event => setForm({ ...form, location: event.target.value })} /></label>

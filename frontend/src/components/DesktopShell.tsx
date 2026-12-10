@@ -98,7 +98,7 @@ export function DesktopShell({children}:{children:React.ReactNode}) {
            <button onClick={()=>{router.refresh();void checkConnection();}} title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu"><Icon name="refresh" size={18}/></button>
          </div>
          <span className="desktop-toolbar-divider"/>
-         <div className="desktop-breadcrumb">LuxStay <span>/</span> <strong>{title}</strong></div>
+         {pathname === "/desktop/assistant" ? <div id="assistant-toolbar-tabs" className="desktop-assistant-tabs" aria-label="Chức năng trợ lý" /> : <div className="desktop-breadcrumb">LuxStay <span>/</span> <strong>{title}</strong></div>}
        </div>
        <div className="desktop-toolbar">
          <button onClick={()=>void documentAction("print")} title="In trang hiện tại" aria-label="In trang hiện tại"><Icon name="print" size={18}/></button>

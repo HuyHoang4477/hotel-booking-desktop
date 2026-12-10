@@ -111,7 +111,7 @@ export function AssistantResult({
         onChange={() => onToggle(room.roomTypeId)} /> Chọn so sánh</label>}
       {room.bookingPath && /^\/book\?/.test(room.bookingPath) && <Link className="ai-book-link" href={room.bookingPath}>Chọn phòng <span aria-hidden="true">→</span></Link>}
     </article>)}</div>}
-    {!!result.sources?.length && <div className="ai-sources"><span>Nguồn:</span>{result.sources.map((source, index) =>
+    {!!result.sources?.length && <div className="ai-sources" aria-label="Nguồn tham khảo">{result.sources.map((source, index) =>
       <span key={index} title={source.title}>{source.title}</span>)}</div>}
     {result.retrievedAt && <p className="ai-retrieved">Cập nhật lúc {new Date(result.retrievedAt).toLocaleString("vi-VN", { timeZone: "Asia/Bangkok" })}</p>}
   </div>;
