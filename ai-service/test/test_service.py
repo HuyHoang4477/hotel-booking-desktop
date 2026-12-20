@@ -20,12 +20,12 @@ FILTERS = {
     "guests": 2, "rooms": 1,
 }
 HOTELS = [
-    {"id": 1, "name": "LuxStay Đà Nẵng", "address": "Đà Nẵng", "active": True},
-    {"id": 2, "name": "LuxStay Hà Nội", "address": "Hà Nội", "active": True},
+    {"id": 1, "name": "LuxHotel Đà Nẵng", "address": "Đà Nẵng", "active": True},
+    {"id": 2, "name": "LuxHotel Hà Nội", "address": "Hà Nội", "active": True},
     {"id": 3, "name": "Đà Nẵng đóng cửa", "address": "Đà Nẵng", "active": False},
 ]
 ROOM = {
-    "hotelId": 1, "hotelName": "LuxStay Đà Nẵng", "roomTypeId": 11, "roomTypeName": "Deluxe",
+    "hotelId": 1, "hotelName": "LuxHotel Đà Nẵng", "roomTypeId": 11, "roomTypeName": "Deluxe",
     "standardOccupancy": 2, "maxOccupancy": 3, "availableRooms": 4, "nights": 2,
     "pricePerNight": 800000, "totalPrice": 1600000,
 }
@@ -83,14 +83,14 @@ class FixtureHotel:
     def bookings(self, hotel_id, token):
         self.booking_calls.append((hotel_id, token))
         return [{
-            "id": 1, "code": "A1", "roomTypeName": "Deluxe", "hotelName": "LuxStay",
+            "id": 1, "code": "A1", "roomTypeName": "Deluxe", "hotelName": "LuxHotel",
             "checkIn": "2030-01-10", "checkOut": "2030-01-12",
             "guestCount": 2, "status": "CONFIRMED",
         }]
 
     def occupancy(self, query, _token):
         return {
-            "hotelId": 1, "hotelName": "LuxStay", **query,
+            "hotelId": 1, "hotelName": "LuxHotel", **query,
             "periods": [{"periodLabel": "2029-11", "totalRoomNights": 100,
                          "bookedRoomNights": 30, "occupancyRate": 30}],
         }

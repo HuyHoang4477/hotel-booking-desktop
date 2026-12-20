@@ -23,7 +23,19 @@ function isPaymentUrl(value) {
     ["sandbox.vnpayment.vn", "pay.vnpay.vn"].includes(url.hostname) && url.port === ""; }
   catch { return false; }
 }
+function isPaymentReturnUrl(value, backendUrl) {
+  try {
+    const url = new URL(value);
+    const backend = new URL(backendUrl);
+    return url.origin === backend.origin && url.pathname === "/api/payments/vnpay/return" && !url.username && !url.password;
+  } catch { return false; }
+}
+function isAllowedPaymentFlowUrl(value, backendUrl) {
+  if (isPaymentReturnUrl(value, backendUrl)) return true;
+  try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; }
+  catch { return false; }
+}
 function isInternalPath(value) {
   return typeof value === "string" && /^\/(?!\/)/.test(value) && !/[\\\\\x00-\x20]/.test(value) && !value.includes("%");
 }
-module.exports = { validateBackendUrl, isTrustedUrl, isPaymentUrl, isInternalPath };
+module.exports = { validateBackendUrl, isTrustedUrl, isPaymentUrl, isPaymentReturnUrl, isAllowedPaymentFlowUrl, isInternalPath };

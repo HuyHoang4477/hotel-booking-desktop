@@ -55,6 +55,8 @@ public class VNPayRefundGateway {
 
         var headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setAccept(java.util.List.of(MediaType.APPLICATION_JSON));
+        headers.set(HttpHeaders.USER_AGENT, "Mozilla/5.0 (compatible; LuxStayBackend/1.0)");
         JsonNode response = client.postForObject(properties.getRefundUrl(), new HttpEntity<>(request, headers), JsonNode.class);
         if (response == null) {
             throw new IllegalStateException("Missing VNPay refund response");
@@ -69,7 +71,9 @@ public class VNPayRefundGateway {
                 || !amount.equals(response.path("vnp_Amount").asText())
                 || !"00".equals(response.path("vnp_ResponseCode").asText())
                 || !"00".equals(response.path("vnp_TransactionStatus").asText())) {
-            throw new IllegalStateException("VNPay did not confirm a matching refund");
+            String code = response.path("vnp_ResponseCode").asText("unknown");
+            String msg = response.path("vnp_Message").asText("");
+            throw new IllegalStateException("VNPay refund rejected (code=" + code + (msg.isBlank() ? "" : ", msg=" + msg) + ")");
         }
         String reference = response.path("vnp_TransactionNo").asText();
         if (!reference.matches("[0-9]{1,15}")) {

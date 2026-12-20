@@ -15,7 +15,7 @@ knowledge = [
     {
         "id": "payment", "title": "Thanh toán VNPay",
         "answer": "Trên desktop, VNPay mở trong trình duyệt mặc định. Trạng thái thanh toán chính thức được ứng dụng lấy từ backend sau thông báo IPN. Nếu trạng thái chưa cập nhật, hãy kiểm tra lại đơn trong ứng dụng.",
-        "sources": [{"title": "Hướng dẫn LuxStay Desktop", "path": "README.md"}],
+        "sources": [{"title": "Hướng dẫn LuxHotel Desktop", "path": "README.md"}],
     },
     {
         "id": "cancellation", "title": "Hủy đặt phòng",
@@ -25,7 +25,7 @@ knowledge = [
     {
         "id": "offline", "title": "Sử dụng khi mất mạng",
         "answer": "Giao diện desktop được đóng gói cục bộ, nhưng nghiệp vụ đặt phòng vẫn cần kết nối backend. Ứng dụng hiện chưa hỗ trợ đặt phòng ngoại tuyến. Có thể kiểm tra địa chỉ backend trong Cài đặt kết nối.",
-        "sources": [{"title": "Hướng dẫn LuxStay Desktop", "path": "README.md"}],
+        "sources": [{"title": "Hướng dẫn LuxHotel Desktop", "path": "README.md"}],
     },
 ]
 

@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import java.util.List;
@@ -40,6 +41,12 @@ public class AdminPaymentController {
     public PaymentResponse reconcileRefund(@PathVariable Long id, @Valid @RequestBody ReconciledRefund request,
                                            @AuthenticationPrincipal CustomUserPrincipal principal) {
         return new PaymentResponse(refunds.reconcile(id, request.amount(), request.reference(), principal.getUserId()));
+    }
+
+    @PostMapping("/{id}/refund-retry")
+    public PaymentResponse retryRefund(@PathVariable Long id,
+                                       @AuthenticationPrincipal CustomUserPrincipal principal) {
+        return new PaymentResponse(refunds.retryRefund(id, principal.getUserId()));
     }
 
     public record ReconciledRefund(@NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal amount,

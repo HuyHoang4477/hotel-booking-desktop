@@ -40,7 +40,7 @@ def main():
     except OSError as error:
         print(f"Không thể chạy AI service ({getattr(error, 'errno', 'SERVER_ERROR')}).", flush=True)
         raise SystemExit(1) from None
-    print(f"LuxStay AI service listening on {config.host}:{config.port}", flush=True)
+    print(f"LuxHotel AI service listening on {config.host}:{config.port}", flush=True)
     print(
         "Natural-language chat configured." if config.llm_api_key
         else "LLM chưa cấu hình: /v1/search và /v1/faq vẫn dùng được.",

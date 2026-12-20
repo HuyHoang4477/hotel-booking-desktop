@@ -12,6 +12,7 @@ const ALLOWED_PREFIXES = new Set([
     "availability",
     "bookings",
     "payments",
+    "reviews",
     "admin",
     "reports",
 ]);

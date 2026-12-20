@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { BookingActions } from "@/components/BookingActions";
+import { BookingReviewPanel } from "@/components/BookingReviewPanel";
 import { BookingStatusBadge } from "@/components/BookingStatusBadge";
-import { bookingApi } from "@/lib/api/endpoints";
-import type { BookingResponse } from "@/lib/api/types";
+import { bookingApi, reviewApi } from "@/lib/api/endpoints";
+import type { BookingResponse, ReviewResponse } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth/AuthContext";
 
 const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
@@ -13,6 +14,7 @@ const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "
 export default function MyBookingsPage() {
     const { user, loading: sessionLoading } = useAuth();
     const [bookings, setBookings] = useState<BookingResponse[]>([]);
+    const [reviewsByBooking, setReviewsByBooking] = useState<Record<number, ReviewResponse>>({});
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
@@ -24,7 +26,16 @@ export default function MyBookingsPage() {
         setLoading(true);
         setError("");
         try {
-            setBookings(await bookingApi.myBookings(""));
+            const [bookingList, myReviewList] = await Promise.all([
+                bookingApi.myBookings(""),
+                reviewApi.myReviews().catch(() => [] as ReviewResponse[]),
+            ]);
+            setBookings(bookingList);
+            const map: Record<number, ReviewResponse> = {};
+            for (const r of myReviewList) {
+                map[r.bookingId] = r;
+            }
+            setReviewsByBooking(map);
         } catch (err) {
             setError(err instanceof Error ? err.message : "Không tải được đặt phòng.");
         } finally {
@@ -35,6 +46,15 @@ export default function MyBookingsPage() {
     useEffect(() => {
         if (!sessionLoading) void load();
     }, [load, sessionLoading]);
+
+    function updateReview(bookingId: number, next: ReviewResponse | null) {
+        setReviewsByBooking((prev) => {
+            const copy = { ...prev };
+            if (next) copy[bookingId] = next;
+            else delete copy[bookingId];
+            return copy;
+        });
+    }
 
     return (
         <div className="desktop-bookings">
@@ -63,7 +83,7 @@ export default function MyBookingsPage() {
                 </div>
             ) : (
                 <div className="my-booking-list">
-                    {bookings.map(booking => (
+                    {bookings.map((booking) => (
                         <article className="my-booking" key={booking.id}>
                             <div className="my-booking-header">
                                 <span>{booking.code}</span>
@@ -82,6 +102,13 @@ export default function MyBookingsPage() {
                                     Chi tiết / thanh toán
                                 </Link>
                                 <BookingActions booking={booking} onChange={load} />
+                                {booking.status === "CHECKED_OUT" && (
+                                    <BookingReviewPanel
+                                        bookingId={booking.id}
+                                        review={reviewsByBooking[booking.id] ?? null}
+                                        onSaved={(next) => updateReview(booking.id, next)}
+                                    />
+                                )}
                             </div>
                         </article>
                     ))}

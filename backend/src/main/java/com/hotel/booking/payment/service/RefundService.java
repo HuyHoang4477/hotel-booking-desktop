@@ -80,10 +80,16 @@ public class RefundService {
                 reference = gateway.refund(payment);
             } catch (RuntimeException ex) {
                 // Timeout, missing signature or rejection can all require provider-side reconciliation.
-                log.warn("VNPay refund requires reconciliation for payment {} ({})",
-                        payment.getId(), ex.getClass().getSimpleName());
-                transactions.executeWithoutResult(tx -> payments.transitionRefund(payment.getId(),
-                        RefundStatus.PROCESSING, RefundStatus.REVIEW, Instant.now()));
+                String reason = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                if (reason.length() > 240) reason = reason.substring(0, 240);
+                final String auditReason = reason;
+                log.warn("VNPay refund requires reconciliation for payment {} ({}): {}",
+                        payment.getId(), ex.getClass().getSimpleName(), auditReason);
+                transactions.executeWithoutResult(tx -> {
+                    payments.transitionRefund(payment.getId(), RefundStatus.PROCESSING, RefundStatus.REVIEW, Instant.now());
+                    audit.save(PaymentTransactionLog.builder().payment(payment)
+                            .responsePayload("Refund moved to REVIEW: " + auditReason).build());
+                });
                 continue;
             }
             transactions.executeWithoutResult(tx -> {
@@ -102,6 +108,22 @@ public class RefundService {
             throw new ConflictException("Yêu cầu hoàn tiền hoặc số tiền không khớp với giao dịch cần đối soát.");
         }
         recordCompletion(payment, reference, "Confirmed by admin " + adminId);
+        return payment;
+    }
+
+    @Transactional
+    public Payment retryRefund(Long id, Long adminId) {
+        Payment payment = payments.lockById(id).orElseThrow(() -> new ResourceNotFoundException("Payment", id));
+        if (payment.getRefundStatus() != RefundStatus.REVIEW) {
+            throw new ConflictException("Chỉ có thể thử hoàn tiền lại cho giao dịch đang ở trạng thái chờ đối soát.");
+        }
+        if (payment.getVnpCreateDate() == null || payment.getVnpTransactionNo() == null) {
+            throw new ConflictException("Giao dịch thiếu thông tin VNPay gốc nên không thể tự động hoàn lại; vui lòng đối soát thủ công.");
+        }
+        payment.setRefundRequestId(UUID.randomUUID().toString().replace("-", ""));
+        payment.setRefundStatus(RefundStatus.PENDING);
+        audit.save(PaymentTransactionLog.builder().payment(payment)
+                .requestPayload("Refund retry queued by admin " + adminId + " (" + payment.getRefundRequestId() + ")").build());
         return payment;
     }
 

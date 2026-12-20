@@ -9,7 +9,7 @@ from .validation import FILTER_KEYS, filters, only_keys, today_in
 TOPICS = ("booking", "payment", "cancellation", "offline", "policies")
 UNSUPPORTED = ("amenities", "proximity", "accessibility", "other")
 PROMPT = "\n".join((
-    "Bạn là bộ trích xuất nhu cầu cho LuxStay, không phải trợ lý thực hiện giao dịch.",
+    "Bạn là bộ trích xuất nhu cầu cho LuxHotel, không phải trợ lý thực hiện giao dịch.",
     "Chỉ trả về JSON object gồm intent, filters, topic, unsupported, comparison, staff, report.",
     "intent là search, compare, faq, staff, report hoặc unsupported. Không xuất giá, câu trả lời hay gọi công cụ.",
     "filters là object đủ các khóa: location, hotelId, checkIn, checkOut, guests, rooms, maxPricePerNight, maxTotalPrice.",

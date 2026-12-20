@@ -1,4 +1,6 @@
-# Checklist test tay LuxStay Desktop
+# Checklist test tay LuxHotel Desktop
+
+> Xem thêm bản checklist rút gọn kèm kịch bản demo 3 vai trò tại [DEMO_CHECKLIST_AND_SCENARIO.md](DEMO_CHECKLIST_AND_SCENARIO.md).
 
 Chạy backend (`docker compose up -d` trong `backend/`), rồi mở app bằng `npm start` hoặc `npm run dev`. **Giao diện chỉ mở được trong cửa sổ Electron**; Electron dùng cổng ngẫu nhiên và khóa riêng nên trình duyệt ngoài không vào được.
 

@@ -33,7 +33,7 @@ def create_server(config, assistant, log=None):
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
-        server_version = "LuxStayAI"
+        server_version = "LuxHotelAI"
 
         def setup(self):
             super().setup()

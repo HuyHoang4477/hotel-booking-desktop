@@ -117,6 +117,14 @@ export default function HotelsPage() {
                                         </div>
                                     )}
 
+                                    {(hotel.reviewCount ?? 0) > 0 && hotel.averageRating != null && (
+                                        <div className="absolute top-3 left-3 flex items-center gap-1 rounded-full bg-amber-500/95 px-2.5 py-1 text-xs font-semibold text-white shadow-sm backdrop-blur-md">
+                                            <span aria-hidden="true">★</span>
+                                            <span>{hotel.averageRating.toFixed(1)}</span>
+                                            <span className="opacity-90">({hotel.reviewCount})</span>
+                                        </div>
+                                    )}
+
                                     {imageCount > 0 && (
                                         <div className="absolute top-3 right-3 flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
                                             <span>{imageCount} ảnh</span>

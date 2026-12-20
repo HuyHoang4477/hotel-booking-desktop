@@ -7,12 +7,12 @@ import { ToastProvider } from "@/components/Toast";
 
 export const metadata: Metadata = {
     title: {
-        default: "LuxStay — Đặt phòng khách sạn & resort cao cấp Việt Nam",
-        template: "%s | LuxStay",
+        default: "LuxHotel — Đặt phòng khách sạn & resort cao cấp Việt Nam",
+        template: "%s | LuxHotel",
     },
     description: "Tìm kiếm, so sánh và đặt phòng khách sạn, resort cao cấp tại Hạ Long, Hải Phòng, Hội An, Phú Quốc, Nha Trang, Đà Nẵng, Hà Nội, TP. Hồ Chí Minh với phòng trống theo thời gian thực và trợ lý AI.",
     keywords: [
-        "LuxStay",
+        "LuxHotel",
         "đặt phòng khách sạn",
         "khách sạn Hạ Long",
         "khách sạn Hải Phòng",
@@ -25,13 +25,13 @@ export const metadata: Metadata = {
     openGraph: {
         type: "website",
         locale: "vi_VN",
-        siteName: "LuxStay",
-        title: "LuxStay — Đặt phòng khách sạn & resort cao cấp Việt Nam",
+        siteName: "LuxHotel",
+        title: "LuxHotel — Đặt phòng khách sạn & resort cao cấp Việt Nam",
         description: "Phòng trống theo thời gian thực, lọc đa tiêu chí thông minh và trợ lý AI đặt phòng.",
     },
     twitter: {
         card: "summary_large_image",
-        title: "LuxStay — Đặt phòng khách sạn & resort cao cấp",
+        title: "LuxHotel — Đặt phòng khách sạn & resort cao cấp",
         description: "Tìm kiếm và đặt phòng khách sạn nhanh chóng tại các điểm đến hàng đầu Việt Nam.",
     },
     robots: {

@@ -7,9 +7,19 @@ import Link from "next/link";
 import { hotelApi, roomTypeApi } from "@/lib/api/endpoints";
 import type { HotelResponse, RoomTypeResponse } from "@/lib/api/types";
 import { PageLoading } from "@/components/LoadingSpinner";
+import { HotelReviewsSection } from "@/components/HotelReviewsSection";
 
 function formatPrice(price: number) {
     return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(price);
+}
+
+function defaultBookingHref(roomTypeId: number, guestCount: number) {
+    const fmt = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
+    });
+    const tomorrow = fmt.format(new Date(Date.now() + 86400000));
+    const dayAfter = fmt.format(new Date(Date.now() + 2 * 86400000));
+    return `/book?roomTypeId=${roomTypeId}&checkIn=${tomorrow}&checkOut=${dayAfter}&guestCount=${guestCount}`;
 }
 
 export default function HotelDetailPage() {
@@ -68,6 +78,13 @@ export default function HotelDetailPage() {
                                 </svg>
                                 {hotel.phone}
                             </span>
+                        )}
+                        {(hotel.reviewCount ?? 0) > 0 && hotel.averageRating != null && (
+                            <a href="#reviews" className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors">
+                                <span aria-hidden="true">★</span>
+                                <span>{hotel.averageRating.toFixed(1)}</span>
+                                <span className="font-normal text-amber-700">({hotel.reviewCount} đánh giá)</span>
+                            </a>
                         )}
                     </div>
                 </div>
@@ -226,7 +243,7 @@ export default function HotelDetailPage() {
                                     </div>
 
                                     <Link
-                                        href={`/search?hotelId=${hotel.id}&checkIn=&checkOut=&guests=${rt.standardOccupancy}&rooms=1`}
+                                        href={defaultBookingHref(rt.id, rt.standardOccupancy)}
                                         className="btn-primary w-full text-center"
                                     >
                                         Chọn phòng này
@@ -237,6 +254,9 @@ export default function HotelDetailPage() {
                     ))}
                 </div>
             )}
+
+            {/* ─── Reviews Section ────────────────────────────────────── */}
+            <HotelReviewsSection hotelId={hotel.id} hotelName={hotel.name} />
 
             {/* ─── Room Detail Preview Modal ─────────────────────────── */}
             {previewRoom && (
@@ -316,7 +336,7 @@ export default function HotelDetailPage() {
                                         Đóng
                                     </button>
                                     <Link
-                                        href={`/search?hotelId=${hotel.id}&checkIn=&checkOut=&guests=${previewRoom.standardOccupancy}&rooms=1`}
+                                        href={defaultBookingHref(previewRoom.id, previewRoom.standardOccupancy)}
                                         className="btn-primary"
                                     >
                                         Chọn phòng này →

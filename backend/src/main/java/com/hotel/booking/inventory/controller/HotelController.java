@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 import com.hotel.booking.inventory.dto.UpdateHotelRequest;
 import com.hotel.booking.inventory.service.HotelService;
+import com.hotel.booking.review.service.ReviewService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -31,9 +32,12 @@ public class HotelController {
 
     private final HotelImageService imageService;
 
-    public HotelController(HotelService hotelService, HotelImageService imageService) {
+    private final ReviewService reviewService;
+
+    public HotelController(HotelService hotelService, HotelImageService imageService, ReviewService reviewService) {
         this.hotelService = hotelService;
         this.imageService = imageService;
+        this.reviewService = reviewService;
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -59,12 +63,23 @@ public class HotelController {
     // GET la public (xem SecurityConfig) - PUBLIC/GUEST deu xem duoc danh sach hotel
     @GetMapping
     public List<HotelResponse> list() {
-        return hotelService.findAll().stream().map(HotelResponse::new).toList();
+        var statsByHotel = reviewService.getAllHotelRatingStats();
+        return hotelService.findAll().stream()
+                .map(hotel -> {
+                    var stats = statsByHotel.get(hotel.getId());
+                    return stats == null
+                            ? new HotelResponse(hotel)
+                            : new HotelResponse(hotel, stats.getAverageRating(), stats.getReviewCount());
+                })
+                .toList();
     }
 
     @GetMapping("/{id}")
     public HotelResponse get(@PathVariable Long id) {
-        return new HotelResponse(hotelService.findById(id));
+        var hotel = hotelService.findById(id);
+        return reviewService.getHotelRatingStats(id)
+                .map(stats -> new HotelResponse(hotel, stats.getAverageRating(), stats.getReviewCount()))
+                .orElseGet(() -> new HotelResponse(hotel));
     }
 
     // Chi ADMIN duoc tao Hotel (muc 6.1 ma tran vai tro)

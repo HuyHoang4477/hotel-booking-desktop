@@ -13,7 +13,7 @@ export function Footer() {
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                 </svg>
                             </div>
-                            <span className="font-heading text-xl font-bold text-white">LuxStay</span>
+                            <span className="font-heading text-xl font-bold text-white">LuxHotel</span>
                         </div>
                         <p className="mt-3 text-sm text-navy-300">
                             Hệ thống đặt phòng khách sạn trực tuyến hàng đầu Việt Nam.
@@ -48,7 +48,7 @@ export function Footer() {
 
                 <div className="mt-10 border-t border-navy-700 pt-6 text-center">
                     <p className="text-xs text-navy-400">
-                        © {new Date().getFullYear()} LuxStay. Tất cả quyền được bảo lưu.
+                        © {new Date().getFullYear()} LuxHotel. Tất cả quyền được bảo lưu.
                     </p>
                 </div>
             </div>
