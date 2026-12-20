@@ -9,9 +9,24 @@ export interface AiRoom {
   pricePerNight: number; totalForRequestedRooms: number; requestedRooms: number;
   bookingPath: string | null; reason: string; withinBudget?: boolean;
 }
+export interface AiInsight {
+  level: "info" | "warning" | "positive";
+  title: string;
+  detail: string;
+}
+export interface AiAlternative {
+  type: "budget" | "date_shift";
+  label: string;
+  detail: string;
+  suggestedFilters: SearchFilters;
+  bookingPath?: string | null;
+}
 export interface AiResult {
   kind: "clarification" | "results" | "no_results" | "faq" | "unsupported" | "comparison" | "staff" | "report";
   answer: string; state?: Record<string, unknown>; rooms?: AiRoom[];
+  missing?: string[];
+  insights?: AiInsight[];
+  alternatives?: AiAlternative[];
   sources?: { title: string; path: string }[];
   table?: { columns: string[]; rows: string[][] };
   metrics?: { label: string; value: string }[];

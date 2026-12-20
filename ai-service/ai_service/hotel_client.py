@@ -105,22 +105,28 @@ class HotelClient:
             _invalid()
         labels, periods = set(), []
         for period in row["periods"]:
+            rate = period["occupancyRatePercent"] if isinstance(period, dict) and "occupancyRatePercent" in period else (
+                period.get("occupancyRate") if isinstance(period, dict) else None
+            )
             if (not isinstance(period, dict) or not isinstance(period.get("periodLabel"), str) or
                     period["periodLabel"] in labels or not _count(period.get("totalRoomNights")) or
                     not _count(period.get("bookedRoomNights")) or
                     period["bookedRoomNights"] > period["totalRoomNights"] or
-                    isinstance(period.get("occupancyRate"), bool) or
-                    not isinstance(period.get("occupancyRate"), (float, int)) or
-                    not 0 <= period["occupancyRate"] <= 100):
+                    isinstance(rate, bool) or
+                    not isinstance(rate, (float, int)) or
+                    not 0 <= rate <= 100):
                 _invalid()
             expected = (period["bookedRoomNights"] * 100 / period["totalRoomNights"]
                         if period["totalRoomNights"] else 0)
-            if abs(expected - period["occupancyRate"]) > 0.011:
+            if abs(expected - rate) > 0.011:
                 _invalid()
             labels.add(period["periodLabel"])
-            periods.append({key: period[key] for key in (
-                "periodLabel", "totalRoomNights", "bookedRoomNights", "occupancyRate",
-            )})
+            periods.append({
+                "periodLabel": period["periodLabel"],
+                "totalRoomNights": period["totalRoomNights"],
+                "bookedRoomNights": period["bookedRoomNights"],
+                "occupancyRate": rate,
+            })
         return {key: row[key] for key in ("hotelId", "hotelName", "from", "to", "groupBy")} | {"periods": periods}
 
     def summary(self, access_token):

@@ -1,4 +1,4 @@
-from datetime import date as Date
+from datetime import date as Date, timedelta
 from urllib.parse import urlencode
 
 from .contracts import read_context
@@ -82,19 +82,80 @@ class Assistant:
             {"title": "Danh sách khách sạn đang hoạt động", "path": "/api/hotels"},
             {"title": "Giá và phòng trống từ backend", "path": "/api/availability/search"},
         ]
+        alternatives = []
+        if not rooms:
+            if candidates:
+                for room in sorted(candidates, key=lambda r: (r["totalPrice"], r["roomTypeId"]))[:2]:
+                    params = urlencode({
+                        "roomTypeId": room["roomTypeId"], "checkIn": state["checkIn"],
+                        "checkOut": state["checkOut"], "guestCount": state["guests"],
+                    })
+                    total_for_rooms = room["totalPrice"] * state["rooms"]
+                    alternatives.append({
+                        "type": "budget",
+                        "label": f"Gần ngân sách nhất: {room['roomTypeName']} · {room['hotelName']}",
+                        "detail": f"{money(room['pricePerNight'])}/đêm · Tổng {money(total_for_rooms)} · Còn {room['availableRooms']} phòng",
+                        "suggestedFilters": {
+                            **{k: v for k, v in state.items() if k not in ("maxPricePerNight", "maxTotalPrice", "choices")},
+                            "hotelId": room["hotelId"],
+                        },
+                        "bookingPath": "/book?" + params if state["rooms"] == 1 else None,
+                    })
+            else:
+                base_in = Date.fromisoformat(state["checkIn"])
+                base_out = Date.fromisoformat(state["checkOut"])
+                for shift in (1, 2):
+                    alt_in = (base_in + timedelta(days=shift)).isoformat()
+                    alt_out = (base_out + timedelta(days=shift)).isoformat()
+                    alt_state = {**state, "checkIn": alt_in, "checkOut": alt_out}
+                    try:
+                        alt_raw = self.hotel_client.availability(alt_state)
+                    except AppError:
+                        continue
+                    alt_candidates = [
+                        room for room in alt_raw
+                        if room["hotelId"] in selected_ids
+                        and room["availableRooms"] >= state["rooms"]
+                        and room["maxOccupancy"] >= state["guests"]
+                    ]
+                    alt_within = [
+                        room for room in alt_candidates
+                        if (state.get("maxPricePerNight") is None or room["pricePerNight"] <= state["maxPricePerNight"])
+                        and (state.get("maxTotalPrice") is None or room["totalPrice"] * state["rooms"] <= state["maxTotalPrice"])
+                    ]
+                    pool = alt_within or alt_candidates
+                    if pool:
+                        cheapest = min(pool, key=lambda r: (r["totalPrice"], r["roomTypeId"]))
+                        alternatives.append({
+                            "type": "date_shift",
+                            "label": f"Thử đổi sang {alt_in} → {alt_out} (+{shift} ngày)",
+                            "detail": f"Còn {len(pool)} loại phòng từ {money(cheapest['pricePerNight'])}/đêm ({cheapest['roomTypeName']} · {cheapest['hotelName']})",
+                            "suggestedFilters": {
+                                **{k: v for k, v in alt_state.items() if k != "choices"},
+                                **({} if alt_within else {"maxPricePerNight": None, "maxTotalPrice": None}),
+                            },
+                        })
         if rooms:
             answer = (f"Tìm thấy {len(matched)} loại phòng phù hợp cho {state['checkIn']} → {state['checkOut']}. "
                       f"Hiển thị {len(rooms)} lựa chọn có tổng giá thấp nhất. Giá và phòng trống cần kiểm tra lại khi đặt." +
                       (" Luồng đặt phòng hiện tại chỉ hỗ trợ từng phòng; hãy chọn từng phòng hoặc liên hệ nhân viên."
                        if state["rooms"] > 1 else ""))
+        elif alternatives:
+            answer = ("Chưa có phòng trống khớp toàn bộ điều kiện hiện tại. "
+                      "Dưới đây là các phương án thay thế gần nhất để bạn chọn nhanh:")
         else:
             answer = "Chưa có phòng trống phù hợp các điều kiện này. Bạn có thể đổi ngày, địa điểm hoặc ngân sách."
+        extra = {
+            "rooms": rooms, "sources": sources, "totalMatches": len(matched),
+            "retrievedAt": iso_timestamp(self.now()),
+        }
+        if alternatives:
+            extra["alternatives"] = alternatives
         return _response(
             "results" if rooms else "no_results", answer,
             {**state, "choices": [{"roomTypeId": row["roomTypeId"], "name": row["roomTypeName"],
                                    "hotelName": row["hotelName"]} for row in rooms]},
-            {"rooms": rooms, "sources": sources, "totalMatches": len(matched),
-             "retrievedAt": iso_timestamp(self.now())},
+            extra,
         )
 
     def chat(self, body, access_token=None):

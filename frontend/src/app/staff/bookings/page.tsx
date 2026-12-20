@@ -2,9 +2,9 @@
 
 import { BookingActions } from "@/components/BookingActions";
 import { useCallback, useEffect, useState } from "react";
-import { useAuth } from "@/lib/auth/AuthContext";
 import { adminBookingApi, bookingApi } from "@/lib/api/endpoints";
 import type { BookingResponse } from "@/lib/api/types";
+import { StaffHotelPicker, useStaffHotel } from "@/lib/staff/useStaffHotel";
 
 const STATUS_BADGE: Record<string, string> = {
     PENDING_PAYMENT: "badge-warning", CONFIRMED: "badge-success", CHECKED_IN: "badge-info",
@@ -16,7 +16,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function StaffBookingsPage() {
-    const { user } = useAuth();
+    const { isAdmin, hotelId, hotels, setSelectedHotelId, ready } = useStaffHotel();
     const [bookings, setBookings] = useState<BookingResponse[]>([]);
     const [loading, setLoading] = useState(true);
     const [filterStatus, setFilterStatus] = useState("");
@@ -24,13 +24,16 @@ export default function StaffBookingsPage() {
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
     const load = useCallback(async () => {
+        if (!hotelId) { setBookings([]); setLoading(false); return; }
         setLoading(true);
         try {
-            const data = await adminBookingApi.list({ hotelId: user?.assignedHotelId, status: filterStatus || undefined }, token);
+            const data = await adminBookingApi.list({ hotelId, status: filterStatus || undefined }, token);
             setBookings(data);
+        } catch (err) {
+            console.error(err);
         } finally { setLoading(false); }
-    }, [user?.assignedHotelId, filterStatus]);
-    useEffect(() => { if (user?.assignedHotelId) void load(); }, [load, user?.assignedHotelId]);
+    }, [hotelId, filterStatus]);
+    useEffect(() => { if (ready) void load(); }, [ready, load]);
 
     const handleAction = async (id: number, action: "check-in" | "check-out") => {
         try {
@@ -45,11 +48,14 @@ export default function StaffBookingsPage() {
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
-                <h1 className="text-2xl font-bold text-navy-900">Booking</h1>
-                <select className="input !w-auto" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-                    <option value="">Tất cả trạng thái</option>
-                    {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                <h1 className="text-2xl font-bold text-navy-900">Danh sách đặt phòng</h1>
+                <div className="flex flex-wrap items-center gap-3">
+                    <StaffHotelPicker isAdmin={isAdmin} hotels={hotels} hotelId={hotelId} onChange={setSelectedHotelId} />
+                    <select className="input !w-auto" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+                        <option value="">Tất cả trạng thái</option>
+                        {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </select>
+                </div>
             </div>
 
             {loading ? (

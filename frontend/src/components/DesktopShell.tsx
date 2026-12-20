@@ -64,7 +64,10 @@ export function DesktopShell({children}:{children:React.ReactNode}) {
    return () => window.removeEventListener("desktop:api-error", report);
  }, [checkConnection]);
  const isAdmin=user?.role==="ROLE_ADMIN"; const isStaff=user?.role==="ROLE_STAFF";
- const items=[...guest.filter(item=>item.href!=="/desktop/bookings"||(!isAdmin&&!isStaff)),...(isStaff?staff:[]),...(isAdmin?admin:[])];
+ const guestItems=guest.filter(item=>item.href!=="/desktop/bookings"||!isStaff);
+ const staffItems=(isStaff||isAdmin)?staff:[];
+ const adminItems=isAdmin?admin:[];
+ const items=[...guestItems,...staffItems,...adminItems];
  const active=items.find(item=>item.href===pathname) || [...items].sort((a,b)=>b.href.length-a.href.length).find(item=>item.href!=="/"&&pathname.startsWith(item.href));
  const title=titles[pathname] || active?.label || (pathname.startsWith("/book")?"Đặt phòng":pathname.startsWith("/hotels/")?"Chi tiết khách sạn":"LuxStay");
  const documentAction=async(kind:"print"|"pdf")=>{
@@ -77,7 +80,7 @@ export function DesktopShell({children}:{children:React.ReactNode}) {
      <Link href="/" className="desktop-brand"><span className="desktop-monogram">L</span><span>LuxStay<small>DESKTOP EXPERIENCE</small></span></Link>
      <div className="desktop-workspace"><span className="workspace-dot"/><span>{isAdmin?"Không gian quản trị":isStaff?"Không gian lễ tân":"Không gian của bạn"}</span><span className="workspace-badge">VN</span></div>
      <div className="desktop-nav-label">KHÁM PHÁ & ĐẶT PHÒNG</div>
-     <nav aria-label="Điều hướng chính">{items.map((item,index)=><div key={item.href}>{index===guest.filter(item=>item.href!=="/desktop/bookings"||(!isAdmin&&!isStaff)).length&&<div className="desktop-nav-label">VẬN HÀNH KHÁCH SẠN</div>}<Link href={item.href} className={"desktop-nav-item "+(active?.href===item.href?"active":"")} aria-current={active?.href===item.href?"page":undefined}><Icon name={item.icon}/><span>{item.label}</span>{active?.href===item.href&&<span className="nav-active-dot"/>}</Link></div>)}</nav>
+     <nav aria-label="Điều hướng chính">{items.map((item,index)=><div key={item.href}>{staffItems.length>0&&index===guestItems.length&&<div className="desktop-nav-label">LỄ TÂN (STAFF)</div>}{adminItems.length>0&&index===guestItems.length+staffItems.length&&<div className="desktop-nav-label">QUẢN TRỊ (ADMIN)</div>}<Link href={item.href} className={"desktop-nav-item "+(active?.href===item.href?"active":"")} aria-current={active?.href===item.href?"page":undefined}><Icon name={item.icon}/><span>{item.label}</span>{active?.href===item.href&&<span className="nav-active-dot"/>}</Link></div>)}</nav>
      <div className="desktop-sidebar-bottom">
        <div className="desktop-tip"><span className="tip-line"/><p>Một nơi dừng chân.<br/><strong>Nhiều điều đáng nhớ.</strong></p></div>
        {user&&<Link href="/desktop/profile" className={"desktop-nav-item "+(pathname==="/desktop/profile"?"active":"")}><Icon name="users"/><span>Tài khoản của tôi</span></Link>}
@@ -88,12 +91,20 @@ export function DesktopShell({children}:{children:React.ReactNode}) {
      </div>
    </aside>
    <div className="desktop-body">
-     <header className="desktop-header"><div className="desktop-breadcrumb">LuxStay <span>/</span> <strong>{title}</strong></div><div className="desktop-toolbar">
-       <button onClick={()=>router.back()} title="Quay lại" aria-label="Quay lại"><Icon name="back" size={18}/></button>
-       <button onClick={()=>{router.refresh();void checkConnection();}} title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu"><Icon name="refresh" size={18}/></button>
-       <span className="desktop-toolbar-divider"/><button onClick={()=>void documentAction("print")} title="In trang hiện tại" aria-label="In trang hiện tại"><Icon name="print" size={18}/></button>
-       <button onClick={()=>void documentAction("pdf")} className="desktop-pdf">Lưu PDF</button>
-     </div></header>
+     <header className="desktop-header">
+       <div className="desktop-header-left">
+         <div className="desktop-nav-controls">
+           <button onClick={()=>router.back()} title="Quay lại" aria-label="Quay lại"><Icon name="back" size={18}/></button>
+           <button onClick={()=>{router.refresh();void checkConnection();}} title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu"><Icon name="refresh" size={18}/></button>
+         </div>
+         <span className="desktop-toolbar-divider"/>
+         {pathname === "/desktop/assistant" ? <div id="assistant-toolbar-tabs" className="desktop-assistant-tabs" aria-label="Chức năng trợ lý" /> : <div className="desktop-breadcrumb">LuxStay <span>/</span> <strong>{title}</strong></div>}
+       </div>
+       <div className="desktop-toolbar">
+         <button onClick={()=>void documentAction("print")} title="In trang hiện tại" aria-label="In trang hiện tại"><Icon name="print" size={18}/></button>
+         <button onClick={()=>void documentAction("pdf")} className="desktop-pdf">Lưu PDF</button>
+       </div>
+     </header>
      {(connection === "offline" || connection === "unavailable") && (
        <div className="desktop-offline" role="status">
          <span>{connection === "offline" ? OFFLINE_MESSAGE : UNAVAILABLE_MESSAGE}</span>

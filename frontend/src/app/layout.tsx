@@ -6,9 +6,38 @@ import { ConditionalLayout } from "@/components/ConditionalLayout";
 import { ToastProvider } from "@/components/Toast";
 
 export const metadata: Metadata = {
-    title: "LuxStay Desktop",
-    description: "Hệ thống đặt phòng khách sạn trực tuyến hàng đầu Việt Nam. Tìm và đặt phòng khách sạn cao cấp với giá tốt nhất.",
-    keywords: "hotel booking, đặt phòng khách sạn, khách sạn, du lịch",
+    title: {
+        default: "LuxStay — Đặt phòng khách sạn & resort cao cấp Việt Nam",
+        template: "%s | LuxStay",
+    },
+    description: "Tìm kiếm, so sánh và đặt phòng khách sạn, resort cao cấp tại Hạ Long, Hải Phòng, Hội An, Phú Quốc, Nha Trang, Đà Nẵng, Hà Nội, TP. Hồ Chí Minh với phòng trống theo thời gian thực và trợ lý AI.",
+    keywords: [
+        "LuxStay",
+        "đặt phòng khách sạn",
+        "khách sạn Hạ Long",
+        "khách sạn Hải Phòng",
+        "khách sạn Hội An",
+        "resort Phú Quốc",
+        "khách sạn Nha Trang",
+        "khách sạn Đà Nẵng",
+        "hotel booking Vietnam",
+    ],
+    openGraph: {
+        type: "website",
+        locale: "vi_VN",
+        siteName: "LuxStay",
+        title: "LuxStay — Đặt phòng khách sạn & resort cao cấp Việt Nam",
+        description: "Phòng trống theo thời gian thực, lọc đa tiêu chí thông minh và trợ lý AI đặt phòng.",
+    },
+    twitter: {
+        card: "summary_large_image",
+        title: "LuxStay — Đặt phòng khách sạn & resort cao cấp",
+        description: "Tìm kiếm và đặt phòng khách sạn nhanh chóng tại các điểm đến hàng đầu Việt Nam.",
+    },
+    robots: {
+        index: true,
+        follow: true,
+    },
 };
 
 export default function RootLayout({

@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth } from "@/lib/auth/AuthContext";
 import { bookingApi, roomTypeApi } from "@/lib/api/endpoints";
 import type { RoomTypeResponse } from "@/lib/api/types";
+import { StaffHotelPicker, useStaffHotel } from "@/lib/staff/useStaffHotel";
 
 const hotelDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
 
 export default function StaffWalkInPage() {
-    const { user, loading: sessionLoading } = useAuth();
-    const assignedHotelId = user?.assignedHotelId;
+    const { isAdmin, hotelId: assignedHotelId, hotels, setSelectedHotelId, ready } = useStaffHotel();
     const [roomTypes, setRoomTypes] = useState<RoomTypeResponse[]>([]);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
@@ -26,7 +25,8 @@ export default function StaffWalkInPage() {
     }));
 
     useEffect(() => {
-        if (!assignedHotelId) return;
+        if (!ready) return;
+        if (!assignedHotelId) { setLoading(false); return; }
         let active = true;
         setLoading(true);
         setRoomLoadError("");
@@ -40,7 +40,7 @@ export default function StaffWalkInPage() {
             if (active) setLoading(false);
         });
         return () => { active = false; };
-    }, [assignedHotelId]);
+    }, [ready, assignedHotelId]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -58,12 +58,13 @@ export default function StaffWalkInPage() {
 
     const formatVND = (v: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(v);
 
-    if (sessionLoading || (assignedHotelId && loading)) return <div className="h-64 skeleton rounded-lg" />;
+    if (!ready || (assignedHotelId && loading)) return <div className="h-64 skeleton rounded-lg" />;
 
     return (
         <div className="space-y-6">
-            <div>
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <h1 className="text-2xl font-bold text-navy-900">Đặt phòng tại quầy</h1>
+                <StaffHotelPicker isAdmin={isAdmin} hotels={hotels} hotelId={assignedHotelId} onChange={setSelectedHotelId} />
             </div>
 
             {!assignedHotelId ? <p role="status">Tài khoản lễ tân chưa được gán khách sạn.</p>
