@@ -5,6 +5,7 @@ import type {
     BookingResponse,
     CreateHotelRequest,
     CreatePaymentResponse,
+    CreateReviewRequest,
     CreateRoomRequest,
     CreateRoomTypeRequest,
     CreateStaffRequest,
@@ -12,6 +13,7 @@ import type {
     DashboardTimelineResponse,
     HoldBookingRequest,
     HotelResponse,
+    HotelReviewsResponse,
     LoginRequest,
     MessageResponse,
     OccupancyReportResponse,
@@ -20,9 +22,11 @@ import type {
     RegisterRequest,
     ReportGroupBy,
     RevenueReportResponse,
+    ReviewResponse,
     RoomResponse,
     RoomTypeResponse,
     UpdateHotelRequest,
+    UpdateReviewRequest,
     UpdateRoomRequest,
     UpdateRoomStatusRequest,
     UpdateRoomTypeRequest,
@@ -206,8 +210,39 @@ export const adminPaymentApi = {
             method: "PUT", body: { amount, reference },
         }),
 
+    retryRefund: (id: number) =>
+        apiFetch<PaymentResponse>(`/api/admin/payments/${id}/refund-retry`, {
+            method: "POST",
+        }),
+
     list: (accessToken: string) =>
         apiFetch<PaymentResponse[]>("/api/admin/payments", { accessToken }),
+};
+
+export const reviewApi = {
+    listByHotel: (hotelId: number) =>
+        apiFetch<HotelReviewsResponse>(`/api/hotels/${hotelId}/reviews`),
+
+    myReviews: () =>
+        apiFetch<ReviewResponse[]>("/api/reviews/me"),
+
+    getByBooking: (bookingId: number) =>
+        apiFetch<ReviewResponse | null>(`/api/reviews/booking/${bookingId}`),
+
+    create: (data: CreateReviewRequest) =>
+        apiFetch<ReviewResponse>("/api/reviews", { method: "POST", body: data }),
+
+    update: (id: number, data: UpdateReviewRequest) =>
+        apiFetch<ReviewResponse>(`/api/reviews/${id}`, { method: "PUT", body: data }),
+
+    delete: (id: number) =>
+        apiFetch<void>(`/api/reviews/${id}`, { method: "DELETE" }),
+
+    reply: (id: number, reply: string) =>
+        apiFetch<ReviewResponse>(`/api/reviews/${id}/reply`, { method: "PUT", body: { reply } }),
+
+    listAdmin: (hotelId?: number) =>
+        apiFetch<ReviewResponse[]>("/api/admin/reviews", { query: { hotelId } }),
 };
 
 export const adminUserApi = {

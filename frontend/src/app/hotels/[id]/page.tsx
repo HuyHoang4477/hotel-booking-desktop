@@ -7,6 +7,7 @@ import Link from "next/link";
 import { hotelApi, roomTypeApi } from "@/lib/api/endpoints";
 import type { HotelResponse, RoomTypeResponse } from "@/lib/api/types";
 import { PageLoading } from "@/components/LoadingSpinner";
+import { HotelReviewsSection } from "@/components/HotelReviewsSection";
 
 function formatPrice(price: number) {
     return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(price);
@@ -77,6 +78,13 @@ export default function HotelDetailPage() {
                                 </svg>
                                 {hotel.phone}
                             </span>
+                        )}
+                        {(hotel.reviewCount ?? 0) > 0 && hotel.averageRating != null && (
+                            <a href="#reviews" className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors">
+                                <span aria-hidden="true">★</span>
+                                <span>{hotel.averageRating.toFixed(1)}</span>
+                                <span className="font-normal text-amber-700">({hotel.reviewCount} đánh giá)</span>
+                            </a>
                         )}
                     </div>
                 </div>
@@ -246,6 +254,9 @@ export default function HotelDetailPage() {
                     ))}
                 </div>
             )}
+
+            {/* ─── Reviews Section ────────────────────────────────────── */}
+            <HotelReviewsSection hotelId={hotel.id} hotelName={hotel.name} />
 
             {/* ─── Room Detail Preview Modal ─────────────────────────── */}
             {previewRoom && (

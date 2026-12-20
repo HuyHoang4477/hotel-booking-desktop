@@ -54,6 +54,8 @@ export interface HotelResponse {
     active: boolean;
     coverImageUrl?: string;
     images?: HotelImageResponse[];
+    averageRating?: number | null;
+    reviewCount?: number;
 }
 
 export interface CreateHotelRequest {
@@ -299,4 +301,42 @@ export interface WalkInBookingRequest {
     guestCount: number;
     guestUserId?: number;
     guestEmail?: string;
+}
+
+// ---------- Reviews & Ratings ----------
+export interface ReviewResponse {
+    id: number;
+    bookingId: number;
+    bookingCode: string;
+    hotelId: number;
+    hotelName: string;
+    roomTypeName: string;
+    userId: number;
+    guestName: string;
+    rating: number;
+    comment: string | null;
+    hotelReply: string | null;
+    repliedByName: string | null;
+    repliedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface HotelReviewsResponse {
+    hotelId: number;
+    averageRating: number;
+    totalReviews: number;
+    ratingBreakdown: Record<string, number>;
+    reviews: ReviewResponse[];
+}
+
+export interface CreateReviewRequest {
+    bookingId: number;
+    rating: number;
+    comment?: string;
+}
+
+export interface UpdateReviewRequest {
+    rating: number;
+    comment?: string;
 }

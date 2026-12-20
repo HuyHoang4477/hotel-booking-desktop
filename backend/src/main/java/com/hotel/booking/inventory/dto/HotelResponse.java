@@ -14,13 +14,21 @@ public class HotelResponse {
     private final boolean active;
     private final String coverImageUrl;
     private final List<HotelImageResponse> images;
+    private final Double averageRating;
+    private final long reviewCount;
 
     public HotelResponse(Hotel hotel) {
+        this(hotel, null, 0L);
+    }
+
+    public HotelResponse(Hotel hotel, Double averageRating, long reviewCount) {
         this.id = hotel.getId();
         this.name = hotel.getName();
         this.address = hotel.getAddress();
         this.phone = hotel.getPhone();
         this.active = hotel.getActive() != null ? hotel.getActive() : true;
+        this.averageRating = averageRating != null ? Math.round(averageRating * 10.0) / 10.0 : null;
+        this.reviewCount = reviewCount;
         if (hotel.getImages() != null && !hotel.getImages().isEmpty()) {
             this.images = hotel.getImages().stream().map(HotelImageResponse::new).toList();
             this.coverImageUrl = hotel.getImages().stream()

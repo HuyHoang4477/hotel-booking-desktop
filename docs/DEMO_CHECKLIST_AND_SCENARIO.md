@@ -14,6 +14,20 @@
 | **Staff / Lễ tân** (`ROLE_STAFF`) | `staff.test@luxstay.vn` | `Test@123456` | Khóa chặt trong khách sạn `#1` (*Vinpearl Resort & Spa Da Nang*) |
 | **Admin / Quản trị** (`ROLE_ADMIN`) | `admin.test@luxstay.vn` *(hoặc `binhsuper29@gmail.com`)* | `Test@123456` | Toàn quyền quản trị chuỗi + quyền lễ tân mọi khách sạn |
 
+### Thẻ test thanh toán VNPay Sandbox (miễn phí, không trừ tiền thật)
+
+Khi mở cổng VNPay Sandbox (`https://sandbox.vnpayment.vn`), chọn **Thẻ nội địa và tài khoản ngân hàng → NCB**, sau đó nhập:
+
+| Trường thông tin | Giá trị test |
+|---|---|
+| **Ngân hàng** | `NCB` |
+| **Số thẻ** | `9704198526191432198` |
+| **Tên chủ thẻ** | `NGUYEN VAN A` |
+| **Ngày phát hành** | `07/15` |
+| **Mã OTP** | `123456` |
+
+> Lưu ý: Khi chạy demo ở `localhost`, bật `VNPAY_CONFIRM_ON_RETURN=true` trong `.env` để hệ thống xác nhận đơn sang `CONFIRMED` ngay khi VNPay redirect về `/api/payments/vnpay/return`. Số tiền tối thiểu của VNPay là `5.000 VND`.
+
 ---
 
 ## 2. Checklist rà soát Use Case & Module theo từng Portal

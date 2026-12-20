@@ -17,7 +17,7 @@ const admin: Item[] = [
  {href:"/admin",label:"Tổng quan",icon:"chart"},{href:"/admin/bookings",label:"Đặt phòng",icon:"bookings"},
  {href:"/admin/hotels",label:"Khách sạn",icon:"hotel"},{href:"/admin/room-types",label:"Hạng phòng",icon:"room"},
  {href:"/admin/rooms",label:"Danh mục phòng",icon:"room"},{href:"/admin/users",label:"Tài khoản",icon:"users"},
- {href:"/admin/payments",label:"Giao dịch",icon:"payment"},{href:"/admin/reports",label:"Báo cáo",icon:"chart"}];
+ {href:"/admin/payments",label:"Giao dịch",icon:"payment"},{href:"/admin/reviews",label:"Đánh giá",icon:"assistant"},{href:"/admin/reports",label:"Báo cáo",icon:"chart"}];
 const titles: Record<string,string> = {"/":"Khám phá kỳ nghỉ","/login":"Đăng nhập","/register":"Tạo tài khoản","/verify-otp":"Xác minh email","/desktop/assistant":"Trợ lý LuxHotel","/desktop/settings":"Cài đặt kết nối","/desktop/bookings":"Đặt phòng của tôi","/desktop/profile":"Tài khoản của tôi","/forgot-password":"Quên mật khẩu","/reset-password":"Đặt lại mật khẩu"};
 export function DesktopShell({children}:{children:React.ReactNode}) {
  const {user, logout, loading} = useAuth(); const pathname=usePathname(); const router=useRouter();

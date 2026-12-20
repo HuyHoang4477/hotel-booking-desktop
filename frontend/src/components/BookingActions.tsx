@@ -9,18 +9,21 @@ const localDateTime = new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
 
+type QuoteState = { fee: number; freeUntil: string; cancelUntil: string };
+
 export function BookingActions({ booking, onChange }: {
     booking: BookingResponse;
     onChange: () => void | Promise<void>;
 }) {
     const [editing, setEditing] = useState(false);
+    const [quote, setQuote] = useState<QuoteState | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [dates, setDates] = useState({ checkIn: booking.checkIn, checkOut: booking.checkOut });
 
     if (booking.status !== "PENDING_PAYMENT" && booking.status !== "CONFIRMED") {
         return booking.cancellationFee == null ? null : (
-            <p className="text-sm">Phí hủy {currency.format(booking.cancellationFee)}</p>
+            <p className="text-sm text-gray-600">Phí hủy: <strong>{currency.format(booking.cancellationFee)}</strong></p>
         );
     }
 
@@ -30,6 +33,7 @@ export function BookingActions({ booking, onChange }: {
         try {
             if (await action()) {
                 setEditing(false);
+                setQuote(null);
                 await onChange();
             }
         } catch (err) {
@@ -39,15 +43,23 @@ export function BookingActions({ booking, onChange }: {
         }
     }
 
-    function cancel() {
-        void submit(async () => {
-            const quote = await bookingApi.cancellationQuote(booking.id);
-            const deadline = localDateTime.format(new Date(quote.cancelUntil));
-            const message = `Hủy đơn ${booking.code}?\nPhí hủy hiện tại ${currency.format(quote.fee)}. Hạn hủy ${deadline}.`;
-            if (window.confirm(message)) {
-                return bookingApi.cancel(booking.id, "", quote.fee);
-            }
-        });
+    async function loadCancelQuote() {
+        setBusy(true);
+        setError("");
+        setEditing(false);
+        try {
+            const q = await bookingApi.cancellationQuote(booking.id);
+            setQuote(q);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể kiểm tra chính sách hủy.");
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    function confirmCancel() {
+        if (!quote) return;
+        void submit(() => bookingApi.cancel(booking.id, "", quote.fee));
     }
 
     function changeDates(event: FormEvent) {
@@ -55,18 +67,50 @@ export function BookingActions({ booking, onChange }: {
         void submit(() => bookingApi.changeDates(booking.id, dates));
     }
 
+    const estimatedRefund = quote && booking.status === "CONFIRMED"
+        ? Math.max(0, booking.totalPrice - quote.fee)
+        : 0;
+
     return (
         <div className="space-y-2">
             <div className="flex flex-wrap gap-1">
                 <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => {
                     setDates({ checkIn: booking.checkIn, checkOut: booking.checkOut });
+                    setQuote(null);
                     setError("");
                     setEditing(!editing);
                 }}>{editing ? "Đóng" : "Đổi ngày"}</button>
-                <button type="button" className="btn-ghost btn-sm text-red-600" disabled={busy} onClick={cancel}>
-                    Hủy đặt phòng
+                <button type="button" className="btn-ghost btn-sm text-red-600" disabled={busy} onClick={() => {
+                    if (quote) setQuote(null);
+                    else void loadCancelQuote();
+                }}>
+                    {quote ? "Đóng hủy" : "Hủy đặt phòng"}
                 </button>
             </div>
+            {quote && (
+                <div className="rounded-xl border border-red-200 bg-red-50/60 p-3.5 text-left text-xs space-y-2 max-w-md">
+                    <p className="font-semibold text-red-900">Xác nhận hủy đơn {booking.code}</p>
+                    <div className="space-y-1 text-gray-700">
+                        {booking.status === "CONFIRMED" && (
+                            <p>Hạn hủy miễn phí: <strong>{localDateTime.format(new Date(quote.freeUntil))}</strong></p>
+                        )}
+                        <p>Phí hủy hiện tại: <strong className={quote.fee > 0 ? "text-red-700" : "text-emerald-700"}>{currency.format(quote.fee)}</strong></p>
+                        {booking.status === "CONFIRMED" && (
+                            <p>Dự kiến hoàn tiền VNPay: <strong className="text-emerald-700">{currency.format(estimatedRefund)}</strong></p>
+                        )}
+                        <p>Hạn hủy cuối: <strong>{localDateTime.format(new Date(quote.cancelUntil))}</strong></p>
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                        <button type="button" className="btn-sm rounded-lg bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                            disabled={busy} onClick={confirmCancel}>
+                            {busy ? "Đang hủy…" : "Xác nhận hủy"}
+                        </button>
+                        <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setQuote(null)}>
+                            Quay lại
+                        </button>
+                    </div>
+                </div>
+            )}
             {editing && (
                 <form onSubmit={changeDates} className="space-y-2 text-left">
                     <label className="label">Ngày nhận phòng
