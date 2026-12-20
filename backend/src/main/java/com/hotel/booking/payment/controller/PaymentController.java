@@ -54,6 +54,9 @@ public class PaymentController {
      */
     @GetMapping(value = "/vnpay/return", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> handleReturn(@RequestParam Map<String, String> allParams) {
+        if (properties.isConfirmOnReturn()) {
+            paymentService.handleIpn(allParams);
+        }
         var result = paymentService.getReturn(allParams);
         if (result.isEmpty()) {
             return returnPage(HttpStatus.BAD_REQUEST, "Không xác thực được kết quả thanh toán.");

@@ -5,14 +5,14 @@ const path = require("node:path");
 const net = require("node:net");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
-const { validateBackendUrl, isTrustedUrl, isPaymentUrl, isInternalPath } = require("./policy.cjs");
+const { validateBackendUrl, isTrustedUrl, isPaymentUrl, isPaymentReturnUrl, isAllowedPaymentFlowUrl, isInternalPath } = require("./policy.cjs");
 const { configureUpdates } = require("./updates.cjs");
 
 app.setName("LuxHotel Desktop");
 app.setAppUserModelId("vn.luxstay.desktop");
 if (process.env.DESKTOP_TEST_USER_DATA) app.setPath("userData", path.resolve(process.env.DESKTOP_TEST_USER_DATA));
 const isDev = process.argv.includes("--dev");
-let window, child, origin, secret, config, savingPdf = false, quitting = false;
+let window, paymentWindow, child, origin, secret, config, savingPdf = false, quitting = false;
 let checkForUpdates;
 const userFile = (name) => path.join(app.getPath("userData"), name);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } }
@@ -26,9 +26,70 @@ function assertSender(event) {
   if (!window || event.sender !== window.webContents || !event.senderFrame || event.senderFrame !== window.webContents.mainFrame ||
     !isTrustedUrl(event.senderFrame.url, origin)) throw new Error("Nguồn yêu cầu không hợp lệ.");
 }
+function notifyPaymentReturned() {
+  if (!window || window.isDestroyed()) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  void window.webContents.executeJavaScript('window.dispatchEvent(new Event("focus"))').catch(() => {});
+}
 async function openPayment(url) {
   if (!isPaymentUrl(url)) throw new Error("Chỉ mở địa chỉ VNPay HTTPS được cho phép.");
-  await shell.openExternal(url);
+  if (paymentWindow && !paymentWindow.isDestroyed()) {
+    paymentWindow.focus();
+    await paymentWindow.loadURL(url);
+    return;
+  }
+  const paymentSession = session.fromPartition("vnpay-payment");
+  paymentSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  paymentSession.setPermissionCheckHandler(() => false);
+  const popup = new BrowserWindow({
+    width: 1080,
+    height: 760,
+    minWidth: 800,
+    minHeight: 600,
+    parent: window && !window.isDestroyed() ? window : undefined,
+    title: "Thanh toán VNPay - LuxHotel Desktop",
+    backgroundColor: "#ffffff",
+    autoHideMenuBar: true,
+    icon: path.join(app.getAppPath(), "assets/icon.ico"),
+    webPreferences: {
+      partition: "vnpay-payment",
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      devTools: isDev
+    }
+  });
+  paymentWindow = popup;
+  let closeTimer = null;
+  const guardNavigation = (event, legacyUrl) => {
+    const targetUrl = event.url || legacyUrl;
+    if (!isAllowedPaymentFlowUrl(targetUrl, config.backendUrl)) event.preventDefault();
+  };
+  popup.webContents.on("will-attach-webview", (event) => event.preventDefault());
+  popup.webContents.on("will-navigate", guardNavigation);
+  popup.webContents.on("will-redirect", guardNavigation);
+  popup.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
+    if (isAllowedPaymentFlowUrl(targetUrl, config.backendUrl)) void popup.loadURL(targetUrl).catch(() => {});
+    return { action: "deny" };
+  });
+  popup.webContents.on("did-finish-load", () => {
+    if (popup.isDestroyed()) return;
+    if (isPaymentReturnUrl(popup.webContents.getURL(), config.backendUrl)) {
+      if (closeTimer) clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => {
+        if (!popup.isDestroyed()) popup.close();
+      }, 700);
+    }
+  });
+  popup.on("closed", () => {
+    if (closeTimer) clearTimeout(closeTimer);
+    if (paymentWindow === popup) paymentWindow = null;
+    notifyPaymentReturned();
+  });
+  await popup.loadURL(url);
 }
 function navigate(route) {
   if (!window || !origin || !isInternalPath(route)) return;
@@ -172,7 +233,7 @@ function createWindow() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => { if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); } });
-  app.on("before-quit", () => { quitting = true; child?.kill(); });
+  app.on("before-quit", () => { quitting = true; if (paymentWindow && !paymentWindow.isDestroyed()) paymentWindow.destroy(); child?.kill(); });
   app.on("window-all-closed", () => app.quit());
   app.whenReady().then(async () => {
     config = loadConfig(); registerIpc(); setMenu(); await createWindow(); await bootServer(); await window.loadURL(origin);

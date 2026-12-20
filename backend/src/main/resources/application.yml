@@ -115,6 +115,7 @@ app:
     refund-url: ${VNPAY_REFUND_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
     refund-ip-address: ${VNPAY_REFUND_IP_ADDRESS:127.0.0.1}
     expire-minutes: 15
+    confirm-on-return: ${VNPAY_CONFIRM_ON_RETURN:false}
   zalo:
     enabled: ${ZALO_ENABLED:false}
     access-token: ${ZALO_OA_ACCESS_TOKEN:}

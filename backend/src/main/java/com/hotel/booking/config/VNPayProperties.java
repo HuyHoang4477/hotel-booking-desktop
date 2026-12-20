@@ -21,4 +21,7 @@ public class VNPayProperties {
 
     /** So phut giao dich VNPay het hieu luc ke tu luc tao (doc lap voi hold-duration cua Booking) */
     private int expireMinutes = 15;
+
+    /** Chi bat o moi truong dev/sandbox local khi VNPay khong the goi IPN ve localhost. Mac dinh false. */
+    private boolean confirmOnReturn = false;
 }
