@@ -220,7 +220,7 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
         ...(adminAccess ? ["Doanh thu toàn hệ thống tháng này là bao nhiêu?"] : []),
       ];
   return <section className={"ai-workspace" + (mode === "chat" ? " ai-workspace-chat" : "")}>
-    {mode !== "chat" && <header className="ai-heading"><div><p className="ai-eyebrow">LUXSTAY · TRỢ LÝ CỦA BẠN</p><h1>Trợ lý đặt phòng & vận hành</h1></div>
+    {mode !== "chat" && <header className="ai-heading"><div><p className="ai-eyebrow">LUXHOTEL · TRỢ LÝ CỦA BẠN</p><h1>Trợ lý đặt phòng & vận hành</h1></div>
       <span className={"ai-status ai-status-" + status}><i />{status === "ready" ? "Sẵn sàng hỗ trợ" : status === "structured" ? "Công cụ tra cứu sẵn sàng" : status === "checking" ? "Đang kiểm tra kết nối" : "Chưa kết nối trợ lý"}</span>
     </header>}
     {focusedHotel && <div className="ai-hotel-focus">
@@ -296,7 +296,7 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
         <div className="ai-form-footer"><p>Chọn 2–3 phòng trong kết quả để xem bảng so sánh.</p><button className="ai-primary" disabled={busy}>{busy ? "Đang tìm…" : "Tìm phòng phù hợp"}</button></div>
       </form>{comparisonTools}
     </div>}
-    {mode === "faq" && <div className="ai-panel"><h2>Hướng dẫn khi bạn cần</h2><p className="ai-panel-copy">Câu trả lời dựa trên quy trình hiện có của LuxStay.</p>
+    {mode === "faq" && <div className="ai-panel"><h2>Hướng dẫn khi bạn cần</h2><p className="ai-panel-copy">Câu trả lời dựa trên quy trình hiện có của LuxHotel.</p>
       <div className="ai-faq-grid">{[{ id: "booking", title: "Tìm và đặt phòng", text: "Chuẩn bị thông tin và chọn phòng" }, { id: "payment", title: "Thanh toán VNPay", text: "Theo dõi kết quả thanh toán" },
         { id: "cancellation", title: "Hủy đặt phòng", text: "Trạng thái đơn và điều kiện xử lý" }, { id: "offline", title: "Kết nối ứng dụng", text: "Sử dụng khi máy chủ chưa sẵn sàng" }].map(topic =>
         <button type="button" disabled={busy} key={topic.id} onClick={() => void run("faq", { topic: topic.id })}><strong>{topic.title}</strong><span>{topic.text}</span><b aria-hidden="true">↗</b></button>)}</div>

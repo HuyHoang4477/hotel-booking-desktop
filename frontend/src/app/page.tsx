@@ -13,7 +13,7 @@ export default function HomePage(){
  const load=()=>{setLoading(true);setError("");hotelApi.list().then(data=>setHotels(data.filter(h=>h.active))).catch(()=>setError("Chưa tải được danh sách khách sạn từ máy chủ.")).finally(()=>setLoading(false));};
  useEffect(()=>{load();},[]);
  return <div className="desktop-home">
-   <div className="home-intro"><div><p className="eyebrow">ĐIỂM ĐẾN TIẾP THEO CỦA BẠN</p><h1>Chào mừng đến với LuxStay<span>.</span></h1><p>Chọn một nơi yêu thích, tận hưởng những ngày thật khác.</p></div><span className="home-edition">STAY A LITTLE LONGER <span>↗</span></span></div>
+   <div className="home-intro"><div><p className="eyebrow">ĐIỂM ĐẾN TIẾP THEO CỦA BẠN</p><h1>Chào mừng đến với LuxHotel<span>.</span></h1><p>Chọn một nơi yêu thích, tận hưởng những ngày thật khác.</p></div><span className="home-edition">STAY A LITTLE LONGER <span>↗</span></span></div>
    <section className="stay-hero"><div className="hero-art" aria-hidden="true"><div className="art-sun"/><div className="art-building"><i/><i/><i/><i/><i/><i/><i/><i/></div><div className="art-water"/><div className="art-arch"/></div>
      <div className="hero-copy"><span className="hero-tag"><i/> KHÔNG GIAN CHO NHỮNG KỲ NGHỈ</span><h2>Mỗi chuyến đi,<br/>một nơi <em>đáng nhớ.</em></h2><p>Từ nhịp sống thành phố đến những ngày bình yên.<br/>Tìm chốn dừng chân phù hợp với bạn.</p><Link href="/hotels" className="hero-link">Khám phá khách sạn <Icon name="arrow" size={18}/></Link></div><div className="hero-caption">CURATED STAYS <span>01 — ∞</span></div>
    </section>

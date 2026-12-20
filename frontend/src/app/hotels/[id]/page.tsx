@@ -12,6 +12,15 @@ function formatPrice(price: number) {
     return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(price);
 }
 
+function defaultBookingHref(roomTypeId: number, guestCount: number) {
+    const fmt = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
+    });
+    const tomorrow = fmt.format(new Date(Date.now() + 86400000));
+    const dayAfter = fmt.format(new Date(Date.now() + 2 * 86400000));
+    return `/book?roomTypeId=${roomTypeId}&checkIn=${tomorrow}&checkOut=${dayAfter}&guestCount=${guestCount}`;
+}
+
 export default function HotelDetailPage() {
     const { id } = useParams<{ id: string }>();
     const [hotel, setHotel] = useState<HotelResponse | null>(null);
@@ -226,7 +235,7 @@ export default function HotelDetailPage() {
                                     </div>
 
                                     <Link
-                                        href={`/search?hotelId=${hotel.id}&checkIn=&checkOut=&guests=${rt.standardOccupancy}&rooms=1`}
+                                        href={defaultBookingHref(rt.id, rt.standardOccupancy)}
                                         className="btn-primary w-full text-center"
                                     >
                                         Chọn phòng này
@@ -316,7 +325,7 @@ export default function HotelDetailPage() {
                                         Đóng
                                     </button>
                                     <Link
-                                        href={`/search?hotelId=${hotel.id}&checkIn=&checkOut=&guests=${previewRoom.standardOccupancy}&rooms=1`}
+                                        href={defaultBookingHref(previewRoom.id, previewRoom.standardOccupancy)}
                                         className="btn-primary"
                                     >
                                         Chọn phòng này →

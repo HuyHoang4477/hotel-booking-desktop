@@ -61,7 +61,7 @@ function LoginForm() {
                         </svg>
                     </div>
                     <h1 className="mt-4 font-heading text-3xl font-bold text-navy-900">Đăng nhập</h1>
-                    <p className="mt-2 text-gray-500">Chào mừng bạn quay trở lại LuxStay</p>
+                    <p className="mt-2 text-gray-500">Chào mừng bạn quay trở lại LuxHotel</p>
                 </div>
 
                 {/* Form */}

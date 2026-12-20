@@ -2,7 +2,7 @@
   "name": "hotel-booking-desktop",
   "version": "0.1.1",
   "private": true,
-  "description": "LuxStay Desktop - ứng dụng đặt phòng và vận hành khách sạn",
+  "description": "LuxHotel Desktop - ứng dụng đặt phòng và vận hành khách sạn",
   "author": "Hotel Booking",
   "main": "electron/main.cjs",
   "scripts": {
@@ -29,7 +29,7 @@
   },
   "build": {
     "appId": "vn.luxstay.desktop",
-    "productName": "LuxStay Desktop",
+    "productName": "LuxHotel Desktop",
     "directories": {
       "output": "release"
     },
@@ -77,7 +77,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "artifactName": "LuxStay-Desktop-Setup-${version}.${ext}"
+      "artifactName": "LuxHotel-Desktop-Setup-${version}.${ext}"
     },
     "afterPack": "scripts/after-pack.cjs"
   },

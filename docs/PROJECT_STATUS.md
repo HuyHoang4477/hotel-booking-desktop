@@ -1,6 +1,8 @@
-# LuxStay Desktop – Rà soát tiến độ dự án
+# LuxHotel Desktop – Rà soát tiến độ dự án
 
-Ngày rà soát: 24/11/2026. Dựa trên đọc mã nguồn tại commit `c92e692`; **chưa chạy toàn bộ luồng end-to-end** (xem mục 6).
+> **Cập nhật 20/12/2026:** Bản rà soát ban đầu bên dưới được lập ngày 24/11/2026 (ở commit `c92e692`). Hiện toàn bộ các hạng mục trọng tâm (Spring Boot 3.5.16 / Java 25, Auth/OTP/Quên mật khẩu/Hồ sơ, Admin Bootstrap, Upload ảnh, Hoàn tiền & đối soát, Báo cáo doanh thu CSV/PDF, AI Copilot DeepSeek, 18 khách sạn & bộ lọc OTA, nâng cấp UI/SEO) **đã hoàn thành** — xem trạng thái hiện tại mới nhất tại [PLAN.md](PLAN.md), [spec.md](spec.md) và [DEMO_CHECKLIST_AND_SCENARIO.md](DEMO_CHECKLIST_AND_SCENARIO.md).
+
+Ngày rà soát gốc: 24/11/2026. Dựa trên đọc mã nguồn tại commit `c92e692`; **chưa chạy toàn bộ luồng end-to-end** (xem mục 6).
 
 ## 1. Tổng quan kiến trúc
 

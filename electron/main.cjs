@@ -8,7 +8,7 @@ const { pathToFileURL } = require("node:url");
 const { validateBackendUrl, isTrustedUrl, isPaymentUrl, isInternalPath } = require("./policy.cjs");
 const { configureUpdates } = require("./updates.cjs");
 
-app.setName("LuxStay Desktop");
+app.setName("LuxHotel Desktop");
 app.setAppUserModelId("vn.luxstay.desktop");
 if (process.env.DESKTOP_TEST_USER_DATA) app.setPath("userData", path.resolve(process.env.DESKTOP_TEST_USER_DATA));
 const isDev = process.argv.includes("--dev");
@@ -49,8 +49,8 @@ function setMenu() {
       { label: "Kiểm tra cập nhật", click: () => {
         if (checkForUpdates) void checkForUpdates().catch(() => {});
       } },
-      { label: "Thông tin LuxStay Desktop", click: () => dialog.showMessageBox(window, {
-      type: "info", title: "LuxStay Desktop", message: "LuxStay Desktop " + app.getVersion(),
+      { label: "Thông tin LuxHotel Desktop", click: () => dialog.showMessageBox(window, {
+      type: "info", title: "LuxHotel Desktop", message: "LuxHotel Desktop " + app.getVersion(),
       detail: "Đặt phòng · Lễ tân · Quản trị\nDữ liệu được quản lý bởi Hotel Booking backend." }) }] }
   ]));
 }
@@ -76,7 +76,7 @@ function registerIpc() {
     if (savingPdf) return { cancelled: true };
     savingPdf = true;
     try {
-      const result = await dialog.showSaveDialog(window, { title: "Lưu tài liệu PDF", defaultPath: path.join(app.getPath("documents"), "LuxStay.pdf"),
+      const result = await dialog.showSaveDialog(window, { title: "Lưu tài liệu PDF", defaultPath: path.join(app.getPath("documents"), "LuxHotel.pdf"),
         filters: [{ name: "PDF", extensions: ["pdf"] }] });
       if (result.canceled || !result.filePath) return { cancelled: true };
       const pdf = await event.sender.printToPDF({ printBackground: true, pageSize: "A4", preferCSSPageSize: true });
@@ -127,13 +127,13 @@ async function bootServer() {
     } catch {}
   }
   delete env.ELECTRON_RUN_AS_NODE;
-  child = isDev ? utilityProcess.fork(entry, ["dev", frontend, "--hostname", "127.0.0.1", "--port", String(port)], { env, cwd: frontend, stdio: "pipe", serviceName: "LuxStay Frontend" }) :
-    utilityProcess.fork(path.join(__dirname, "server-runner.cjs"), [entry], { env, cwd: path.dirname(entry), stdio: "pipe", serviceName: "LuxStay Frontend" });
+  child = isDev ? utilityProcess.fork(entry, ["dev", frontend, "--hostname", "127.0.0.1", "--port", String(port)], { env, cwd: frontend, stdio: "pipe", serviceName: "LuxHotel Frontend" }) :
+    utilityProcess.fork(path.join(__dirname, "server-runner.cjs"), [entry], { env, cwd: path.dirname(entry), stdio: "pipe", serviceName: "LuxHotel Frontend" });
   child.stdout?.on("data", (data) => process.stdout.write(data));
   child.stderr?.on("data", (data) => process.stderr.write(data));
   child.on("exit", (code) => {
     child = null;
-    if (!quitting) { if (process.env.DESKTOP_SMOKE_REPORT) console.error("Frontend exited: " + code); else dialog.showErrorBox("Giao diện đã dừng", "Mã thoát: " + code + ". Hãy mở lại LuxStay Desktop."); app.quit(); }
+    if (!quitting) { if (process.env.DESKTOP_SMOKE_REPORT) console.error("Frontend exited: " + code); else dialog.showErrorBox("Giao diện đã dừng", "Mã thoát: " + code + ". Hãy mở lại LuxHotel Desktop."); app.quit(); }
   });
   const appSession = session.fromPartition("persist:luxstay-desktop");
   appSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
@@ -149,7 +149,7 @@ function createWindow() {
   const area = screen.getPrimaryDisplay().workAreaSize;
   window = new BrowserWindow({ width: Math.min(Math.max(bounds.width || 1380, 1000), area.width),
     height: Math.min(Math.max(bounds.height || 900, 700), area.height), minWidth: 1000, minHeight: 700,
-    title: "LuxStay Desktop", backgroundColor: "#f4f6f8", show: false, icon: path.join(app.getAppPath(), "assets/icon.ico"),
+    title: "LuxHotel Desktop", backgroundColor: "#f4f6f8", show: false, icon: path.join(app.getAppPath(), "assets/icon.ico"),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), partition: "persist:luxstay-desktop",
       nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, devTools: isDev } });
   window.once("ready-to-show", () => window.show());
@@ -182,5 +182,5 @@ else {
       writeJson(path.resolve(process.env.DESKTOP_SMOKE_REPORT), report);
       app.quit();
     }
-  }).catch((error) => { if (process.env.DESKTOP_SMOKE_REPORT) { console.error(error); process.exitCode = 1; } else dialog.showErrorBox("Không thể khởi động LuxStay", error.message); app.quit(); });
+  }).catch((error) => { if (process.env.DESKTOP_SMOKE_REPORT) { console.error(error); process.exitCode = 1; } else dialog.showErrorBox("Không thể khởi động LuxHotel", error.message); app.quit(); });
 }

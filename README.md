@@ -1,6 +1,6 @@
-# LuxStay Desktop
+# LuxHotel Desktop
 
-LuxStay Desktop dùng Electron và Next.js cho giao diện, Spring Boot cho nghiệp vụ và PostgreSQL/Redis cho dữ liệu. Docker Compose chạy backend và các dịch vụ hỗ trợ. Máy khách cài LuxStay có thể kết nối tới một backend đã triển khai.
+LuxHotel Desktop dùng Electron và Next.js cho giao diện, Spring Boot 3.5 (Java 25) cho nghiệp vụ và PostgreSQL 16 / Redis 7 cho dữ liệu, kèm dịch vụ Trợ lý AI Python (DeepSeek / OpenAI-compatible). Docker Compose chạy backend và các dịch vụ hỗ trợ. Máy khách cài LuxHotel có thể kết nối tới một backend đã triển khai.
 
 ## Cấu trúc
 

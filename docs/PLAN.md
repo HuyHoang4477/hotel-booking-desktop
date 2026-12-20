@@ -1,17 +1,17 @@
-# Kế hoạch hoàn thiện LuxStay Desktop (theo module)
+# Kế hoạch hoàn thiện LuxHotel Desktop (theo module)
 
-Cập nhật: 02/12/2026. Trạng thái: ✅ xong · 🟡 một phần · ⬜ chưa làm. Mỗi module có thể làm độc lập, theo thứ tự trong mục "Lộ trình".
-Tình trạng chi tiết xem [PROJECT_STATUS.md](PROJECT_STATUS.md); cấu hình email xem [OTP_EMAIL_SETUP.md](OTP_EMAIL_SETUP.md); test tay xem [TEST_CHECKLIST.md](TEST_CHECKLIST.md).
+Cập nhật: 20/12/2026. Trạng thái: ✅ xong · 🟡 một phần / chờ nghiệm thu môi trường ngoài · ⬜ chưa làm.
+Tài liệu liên quan: [spec.md](spec.md) · [DEMO_CHECKLIST_AND_SCENARIO.md](DEMO_CHECKLIST_AND_SCENARIO.md) · [PROJECT_STATUS.md](PROJECT_STATUS.md) · [OTP_EMAIL_SETUP.md](OTP_EMAIL_SETUP.md) · [TEST_CHECKLIST.md](TEST_CHECKLIST.md).
 
-## Giai đoạn 0: nền tảng để test được (đã xong)
+## Giai đoạn 0: nền tảng để test được (✅ xong)
 
 | # | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
-| 0.1 | Tạo ADMIN đầu tiên | ✅ | `ADMIN_EMAIL`, `ADMIN_PASSWORD` trong `backend/.env`; `AdminBootstrap` tạo khi khởi động nếu chưa có |
+| 0.1 | Tạo ADMIN đầu tiên | ✅ | `ADMIN_EMAIL`, `ADMIN_PASSWORD` trong `.env`; `AdminBootstrap` tạo khi khởi động nếu chưa có |
 | 0.2 | Quên / đặt lại mật khẩu | ✅ | `POST /api/auth/password/forgot`, `/reset`; trang `/forgot-password`, `/reset-password`; có test |
-| 0.3 | Sửa lỗi OTP gửi mail giả | ✅ | Gửi đồng bộ, báo 503 khi lỗi |
-| 0.4 | Sửa 403 với mọi request có token | ✅ | Bộ lọc JWT gặp `LazyInitializationException` khi đọc role. Đã nạp sẵn role bằng `@EntityGraph`. **Trước đó không tài khoản nào gọi được API cần đăng nhập.** |
-| 0.5 | Test tay 3 luồng GUEST/STAFF/ADMIN | 🟡 | API admin đã kiểm tra; còn thao tác giao diện, xem checklist |
+| 0.3 | Sửa lỗi OTP gửi mail giả | ✅ | Gửi đồng bộ, báo 503 khi lỗi; Gmail SMTP đã cấu hình và test thực tế |
+| 0.4 | Sửa 403 với mọi request có token | ✅ | Đã nạp sẵn role & assignedHotel bằng `@EntityGraph` |
+| 0.5 | Test 3 luồng GUEST/STAFF/ADMIN | ✅ | Đã kiểm thử toàn bộ Use Case Mục 6 qua API & trình duyệt thật với 3 tài khoản test |
 
 ## Module 1: Auth và tài khoản (✅ hoàn thiện)
 - ✅ Đăng ký, OTP email thật, đăng nhập, refresh, khóa tài khoản, quên / đặt lại mật khẩu.
@@ -58,9 +58,11 @@ Tình trạng chi tiết xem [PROJECT_STATUS.md](PROJECT_STATUS.md); cấu hình
 - ✅ Báo cáo doanh thu theo khách sạn, tháng/quý/năm và khoảng ngày. Số đã thu và số đã hoàn lấy từ các giao dịch thành công vào ngày phát sinh theo giờ Việt Nam. Thu ròng bằng số đã thu trừ số đã hoàn. Đơn tại quầy chỉ xuất hiện trong doanh thu nếu có giao dịch được ghi nhận.
 - ✅ Xuất CSV UTF-8 và PDF từ cả báo cáo công suất và doanh thu.
 
-## Module 8: AI Assistant
-- 🟡 Biểu mẫu có cấu trúc dùng được không cần LLM; hội thoại tự nhiên cần `LLM_API_KEY`, `LLM_MODEL`.
-- ⬜ Chọn provider và kiểm thử; theo dõi chi phí và giới hạn.
+## Module 8: AI Assistant (✅ cốt lõi xong · 🟡 theo dõi chi phí)
+- ✅ Biểu mẫu có cấu trúc dùng được không cần LLM; hội thoại tự nhiên đã cấu hình & kiểm thử thật với **DeepSeek (`deepseek-chat`)**.
+- ✅ Nâng cấp Copilot: Quick-Reply Chips theo `missing`, thanh ngữ cảnh đang nhớ, Smart Fallback (vượt ngân sách / dịch ngày), Page-Aware Copilot từ `/hotels/[id]`, Executive AI Insights cho Staff/Admin, khung chat sticky + panel gợi ý trượt kiểu ChatGPT.
+- ✅ Đã sửa lỗi `occupancyRatePercent` khi AI đọc báo cáo công suất từ backend.
+- ⬜ Tùy chọn production: theo dõi chi phí token LLM và rate-limit theo tài khoản.
 
 ## Module 9: Desktop (Electron) và giao diện
 - ✅ Vỏ Electron, cookie HttpOnly, chính sách điều hướng, cấu hình backend, PDF.
@@ -74,7 +76,8 @@ Tình trạng chi tiết xem [PROJECT_STATUS.md](PROJECT_STATUS.md); cấu hình
 - ✅ Pre-push và GitHub Actions chạy unit test của desktop, AI service và backend. Sau khi merge, CI chạy integration và E2E. Bản Windows được đóng gói và smoke test khi merge vào `main`. Workflow riêng chuẩn bị bản Windows đã ký khi có cấu hình phát hành.
 - ✅ Backend từ chối JWT secret mặc định hoặc ngắn. Profile production yêu cầu SMTP giao dịch có STARTTLS; Gmail dành cho phát triển cục bộ.
 
-## Nghiệm thu còn lại ngoài module 1 và 8
-1. Kiểm tra các thao tác còn lại trên giao diện với backend triển khai theo [checklist](TEST_CHECKLIST.md).
-2. Kiểm tra thanh toán, IPN và hoàn tiền với merchant VNPay sandbox. Kiểm tra thư SMTP và tin nhắn Zalo với tài khoản thử nghiệm.
-3. Kiểm tra hai bản Windows ký liên tiếp trên kênh cập nhật HTTPS.
+## Nghiệm thu còn lại
+1. Merge nhánh `fix/middleware-origin-import` qua `staging` → `main` và chạy `npm run build` để đồng bộ bản đóng gói `runtime/`.
+2. Bật Docker (`docker compose up -d`) và nghiệm thu thanh toán/IPN/hoàn tiền với **VNPay Sandbox** (đã cấu hình `VNPAY_TMN_CODE=RRBCHNFR` trong `.env`; cần tunnel HTTPS nếu test IPN từ ngoài).
+3. *(Tùy chọn)* Nghiệm thu **Zalo ZNS** nếu có OA access token & mẫu ZBS đã duyệt.
+4. *(Tùy chọn phát hành)* Ký số Authenticode và kiểm tra 2 bản Windows cập nhật liên tiếp qua kênh HTTPS.

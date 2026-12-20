@@ -29,7 +29,7 @@ function configureUpdates(app, getWindow, dialog) {
   const alert = (message, options = {}) => {
     const window = getWindow();
     return window && !window.isDestroyed()
-      ? dialog.showMessageBox(window, { type: "info", title: "Cập nhật LuxStay Desktop", message, ...options })
+      ? dialog.showMessageBox(window, { type: "info", title: "Cập nhật LuxHotel Desktop", message, ...options })
       : Promise.resolve({ response: 1 });
   };
 
@@ -41,7 +41,7 @@ function configureUpdates(app, getWindow, dialog) {
   try {
     readUpdateConfig(file);
   } catch (error) {
-    console.warn("Không thể đọc kênh cập nhật LuxStay:", error.message);
+    console.warn("Không thể đọc kênh cập nhật LuxHotel:", error.message);
     return unavailable;
   }
 
@@ -69,7 +69,7 @@ function configureUpdates(app, getWindow, dialog) {
     }
   }
 
-  autoUpdater.on("error", error => console.warn("Cập nhật LuxStay gặp lỗi:", error.code || error.name));
+  autoUpdater.on("error", error => console.warn("Cập nhật LuxHotel gặp lỗi:", error.code || error.name));
   autoUpdater.on("update-downloaded", () => {
     ready = true;
     void offerInstall().catch(error => console.warn("Không thể mở thông báo cập nhật:", error.name));
@@ -94,7 +94,7 @@ function configureUpdates(app, getWindow, dialog) {
       if (manual && !available) await alert("Bạn đang dùng phiên bản mới nhất.");
     } catch (error) {
       if (manual) await alert("Chưa kiểm tra được bản cập nhật. Hãy thử lại sau.");
-      else console.warn("Không thể kiểm tra cập nhật LuxStay:", error.code || error.name);
+      else console.warn("Không thể kiểm tra cập nhật LuxHotel:", error.code || error.name);
     }
   }
 
