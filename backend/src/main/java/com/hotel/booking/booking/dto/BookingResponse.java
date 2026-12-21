@@ -21,6 +21,8 @@ public class BookingResponse {
     private final BigDecimal cancellationFee;
     private final String status;
     private final Instant holdExpiresAt;
+    private final Long assignedRoomId;
+    private final String assignedRoomNumber;
 
     public BookingResponse(Booking booking) {
         this.id = booking.getId();
@@ -35,5 +37,7 @@ public class BookingResponse {
         this.cancellationFee = booking.getCancellationFee();
         this.status = booking.getStatus().name();
         this.holdExpiresAt = booking.getHoldExpiresAt();
+        this.assignedRoomId = booking.getAssignedRoom() != null ? booking.getAssignedRoom().getId() : null;
+        this.assignedRoomNumber = booking.getAssignedRoom() != null ? booking.getAssignedRoom().getRoomNumber() : null;
     }
 }

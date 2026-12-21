@@ -146,6 +146,8 @@ export interface BookingResponse {
     cancellationFee?: number;
     status: BookingStatus;
     holdExpiresAt?: string; // ISO instant
+    assignedRoomId?: number | null;
+    assignedRoomNumber?: string | null;
 }
 
 // ---------- Payment ----------
