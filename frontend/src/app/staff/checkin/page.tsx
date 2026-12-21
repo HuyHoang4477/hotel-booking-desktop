@@ -9,6 +9,7 @@ export default function StaffCheckinPage() {
     const { isAdmin, hotelId, hotels, setSelectedHotelId, ready } = useStaffHotel();
     const [bookings, setBookings] = useState<BookingResponse[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
     const [tab, setTab] = useState<"checkin" | "checkout">("checkin");
 
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
@@ -16,22 +17,26 @@ export default function StaffCheckinPage() {
     const load = useCallback(async () => {
         if (!hotelId) { setBookings([]); setLoading(false); return; }
         setLoading(true);
+        setError("");
         try {
             const status = tab === "checkin" ? "CONFIRMED" : "CHECKED_IN";
             const data = await adminBookingApi.list({ hotelId, status }, token);
             setBookings(data);
         } catch (err) {
-            console.error(err);
+            setError(err instanceof Error ? err.message : "Không thể tải danh sách đặt phòng.");
         } finally { setLoading(false); }
     }, [hotelId, tab]);
     useEffect(() => { if (ready) void load(); }, [ready, load]);
 
     const handleAction = async (id: number) => {
+        setError("");
         try {
             if (tab === "checkin") await bookingApi.checkIn(id, token);
             else await bookingApi.checkOut(id, token);
             await load();
-        } catch (err) { console.error(err); }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể thực hiện thao tác.");
+        }
     };
 
     return (
@@ -56,6 +61,8 @@ export default function StaffCheckinPage() {
                 </button>
             </div>
 
+            {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
             {loading ? (
                 <div className="space-y-3">{[...Array(3)].map((_, i) => <div key={i} className="h-24 skeleton rounded-lg" />)}</div>
             ) : bookings.length === 0 ? (
@@ -73,6 +80,9 @@ export default function StaffCheckinPage() {
                                 </span>
                             </div>
                             <p className="text-sm font-medium text-gray-900">{b.roomTypeName}</p>
+                            {b.assignedRoomNumber && (
+                                <p className="mt-1 text-xs font-semibold text-[#1f4b38]">Phòng đã gán: #{b.assignedRoomNumber}</p>
+                            )}
                             <p className="text-xs text-gray-500 mt-1">{b.checkIn} → {b.checkOut} · {b.guestCount} khách</p>
                             <p className="text-sm font-semibold text-navy-900 mt-2">
                                 {new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(b.totalPrice)}

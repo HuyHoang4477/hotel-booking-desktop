@@ -77,6 +77,7 @@ class BookingServiceTest {
     @Mock private BookingRepository bookingRepository;
     @Mock private com.hotel.booking.payment.repository.PaymentRepository paymentRepository;
     @Mock private RoomTypeRepository roomTypeRepository;
+    @Mock private com.hotel.booking.inventory.repository.RoomRepository roomRepository;
     @Mock private UserRepository userRepository;
     @Mock private AvailabilityService availabilityService;
     @Mock private RoomLockService roomLockService;
@@ -104,7 +105,7 @@ class BookingServiceTest {
 
         // Tao BookingService bang tay (vi co MeterRegistry khong dung @InjectMocks duoc)
         bookingService = new BookingService(
-                bookingRepository, roomTypeRepository, userRepository,
+                bookingRepository, roomTypeRepository, roomRepository, userRepository,
                 availabilityService, roomLockService, bookingProperties,
                 eventPublisher, meterRegistry, paymentRepository);
 

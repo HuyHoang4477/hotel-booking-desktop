@@ -15,7 +15,10 @@ import com.hotel.booking.common.exception.InvalidBookingStateException;
 import com.hotel.booking.common.exception.InvalidDateRangeException;
 import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.config.BookingProperties;
+import com.hotel.booking.inventory.entity.Room;
+import com.hotel.booking.inventory.entity.RoomStatus;
 import com.hotel.booking.inventory.entity.RoomType;
+import com.hotel.booking.inventory.repository.RoomRepository;
 import com.hotel.booking.inventory.repository.RoomTypeRepository;
 import com.hotel.booking.notification.event.BookingConfirmedEvent;
 import com.hotel.booking.payment.entity.PaymentStatus;
@@ -69,6 +72,7 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final PaymentRepository paymentRepository;
     private final RoomTypeRepository roomTypeRepository;
+    private final RoomRepository roomRepository;
     private final UserRepository userRepository;
     private final AvailabilityService availabilityService;
     private final RoomLockService roomLockService;
@@ -78,6 +82,7 @@ public class BookingService {
     private final Counter holdOutOfStockCounter;
 
     public BookingService(BookingRepository bookingRepository, RoomTypeRepository roomTypeRepository,
+                          RoomRepository roomRepository,
                           UserRepository userRepository, AvailabilityService availabilityService,
                           RoomLockService roomLockService, BookingProperties bookingProperties,
                           ApplicationEventPublisher eventPublisher, MeterRegistry meterRegistry,
@@ -85,6 +90,7 @@ public class BookingService {
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
         this.roomTypeRepository = roomTypeRepository;
+        this.roomRepository = roomRepository;
         this.userRepository = userRepository;
         this.availabilityService = availabilityService;
         this.roomLockService = roomLockService;
@@ -243,7 +249,8 @@ public class BookingService {
     }
 
     /**
-     * Staff xac nhan khach nhan phong - chuyen tu CONFIRMED sang CHECKED_IN.
+     * Staff xac nhan khach nhan phong - chuyen tu CONFIRMED sang CHECKED_IN,
+     * dong thoi gan 1 phong vat ly dang AVAILABLE va chuyen trang thai sang OCCUPIED.
      */
     @Transactional
     public Booking checkIn(Long bookingId) {
@@ -252,12 +259,21 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new InvalidBookingStateException("Chi booking CONFIRMED moi duoc check-in");
         }
+        Room room = roomRepository
+                .findFirstByRoomTypeIdAndActiveTrueAndStatusOrderByRoomNumberAsc(
+                        booking.getRoomType().getId(), RoomStatus.AVAILABLE)
+                .orElseThrow(() -> new InvalidBookingStateException(
+                        "Hiện không còn phòng vật lý trống cho hạng phòng này. Vui lòng kiểm tra mục Trạng thái phòng (Dọn phòng / Bảo trì)."));
+        room.setStatus(RoomStatus.OCCUPIED);
+        roomRepository.save(room);
+        booking.setAssignedRoom(room);
         booking.setStatus(BookingStatus.CHECKED_IN);
         return bookingRepository.save(booking);
     }
 
     /**
-     * Staff xac nhan khach tra phong - chuyen tu CHECKED_IN sang CHECKED_OUT.
+     * Staff xac nhan khach tra phong - chuyen tu CHECKED_IN sang CHECKED_OUT,
+     * dong thoi chuyen phong vat ly da gan tu OCCUPIED sang CLEANING (cho don phong).
      */
     @Transactional
     public Booking checkOut(Long bookingId) {
@@ -265,6 +281,14 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
         if (booking.getStatus() != BookingStatus.CHECKED_IN) {
             throw new InvalidBookingStateException("Chi booking CHECKED_IN moi duoc check-out");
+        }
+        if (booking.getAssignedRoom() != null) {
+            roomRepository.lockActiveById(booking.getAssignedRoom().getId()).ifPresent(room -> {
+                if (room.getStatus() == RoomStatus.OCCUPIED) {
+                    room.setStatus(RoomStatus.CLEANING);
+                    roomRepository.save(room);
+                }
+            });
         }
         booking.setStatus(BookingStatus.CHECKED_OUT);
         return bookingRepository.save(booking);

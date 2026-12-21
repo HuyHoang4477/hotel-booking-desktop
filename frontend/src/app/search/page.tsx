@@ -128,7 +128,7 @@ function SearchContent() {
             if (v === null || v === "") next.delete(k);
             else next.set(k, v);
         }
-        router.push(`/search?${next.toString()}`);
+        router.replace(`/search?${next.toString()}`, { scroll: false });
     };
 
     const toggleAmenity = (id: string) => {
@@ -208,7 +208,7 @@ function SearchContent() {
             <div className="mb-6">
                 <h1 className="section-heading mb-4">Tìm phòng trống</h1>
                 <SearchForm
-                    key={searchParams.toString()}
+                    key={`${location}|${checkIn}|${checkOut}|${guests}|${rooms}|${hotelId ?? ""}`}
                     defaultLocation={location}
                     defaultCheckIn={checkIn}
                     defaultCheckOut={checkOut}
@@ -252,11 +252,11 @@ function SearchContent() {
                     </div>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
-                    {/* Left Filter Sidebar (Booking.com / Agoda / Trip.com style) */}
-                    <aside className="space-y-5 md:col-span-4 lg:col-span-3">
-                        <div className="card-static space-y-5 p-5">
-                            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-12">
+                    {/* Left Filter Sidebar — flexes within viewport frame */}
+                    <aside className="md:sticky md:top-4 md:col-span-4 lg:col-span-3">
+                        <div className="card-static flex flex-col md:max-h-[calc(100vh-2rem)]">
+                            <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3.5">
                                 <h2 className="text-sm font-semibold uppercase tracking-wider text-navy-900">Bộ lọc</h2>
                                 {activePills.length > 0 && (
                                     <button type="button" onClick={clearAllFilters} className="text-xs font-medium text-[#315b49] hover:underline">
@@ -265,6 +265,7 @@ function SearchContent() {
                                 )}
                             </div>
 
+                            <div className="space-y-4 overflow-y-auto p-5">
                             {/* Sidebar text search (Agoda style) */}
                             <div>
                                 <label className="label text-xs text-gray-600">Tìm tên khách sạn / hạng phòng</label>
@@ -367,29 +368,42 @@ function SearchContent() {
                                 </label>
                             </div>
 
-                            {/* Amenities checkboxes */}
+                            {/* Amenities compact wrap chips */}
                             {amenities.length > 0 && (
                                 <div className="space-y-2 border-t border-gray-100 pt-4">
-                                    <p className="label text-xs text-gray-600">Tiện nghi nổi bật</p>
-                                    <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                        <p className="label text-xs text-gray-600">Tiện nghi nổi bật</p>
+                                        {selectedAmenityList.length > 0 && (
+                                            <span className="text-[11px] font-medium text-[#315b49]">
+                                                Đã chọn {selectedAmenityList.length}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
                                         {amenities.map(a => {
                                             const id = String(a.id);
                                             const checked = selectedAmenityList.includes(id);
                                             return (
-                                                <label key={a.id} className="flex cursor-pointer items-center gap-2 text-xs text-gray-700">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={checked}
-                                                        onChange={() => toggleAmenity(id)}
-                                                        className="h-3.5 w-3.5 accent-[#315b49]"
-                                                    />
-                                                    {a.name}
-                                                </label>
+                                                <button
+                                                    key={a.id}
+                                                    type="button"
+                                                    aria-pressed={checked}
+                                                    onClick={() => toggleAmenity(id)}
+                                                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition ${
+                                                        checked
+                                                            ? "border-[#315b49] bg-[#315b49] font-medium text-white shadow-xs"
+                                                            : "border-gray-200 bg-white text-gray-700 hover:border-[#315b49] hover:bg-[#f5f9f0]"
+                                                    }`}
+                                                >
+                                                    {checked && <span aria-hidden="true">✓</span>}
+                                                    <span>{a.name}</span>
+                                                </button>
                                             );
                                         })}
                                     </div>
                                 </div>
                             )}
+                            </div>
                         </div>
                     </aside>
 
