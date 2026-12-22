@@ -155,7 +155,7 @@ class Operations:
             raise AppError(403, "FORBIDDEN", "Tài khoản không có quyền sử dụng chức năng này.")
         return session
 
-    def compare(self, body):
+    def compare(self, body, advice=None):
         client = self.hotel_client
         config, now = self.config, self.now()
         input_value = comparison_request({
@@ -168,7 +168,8 @@ class Operations:
         if len(input_value["roomTypeIds"]) < 2 or missing:
             return _result(
                 "clarification",
-                "Để so sánh, hãy chọn 2–3 loại phòng và cung cấp ngày nhận, ngày trả cùng số khách mỗi phòng.",
+                (advice + " " if advice else "") +
+                "Để so sánh giá & phòng trống chính xác, hãy chọn 2–3 loại phòng và cung cấp ngày nhận, ngày trả cùng số khách mỗi phòng.",
                 state, {"missing": (["roomTypeIds"] if len(input_value["roomTypeIds"]) < 2 else []) + missing},
             )
         with ThreadPoolExecutor(max_workers=3) as executor:
@@ -178,7 +179,8 @@ class Operations:
                 key: state[key] for key in ("checkIn", "checkOut", "guests", "rooms")
             })
             hotels, types, available = hotel_future.result(), type_future.result(), availability_future.result()
-        active = {row["id"] for row in hotels if row["active"]}
+        hotel_map = {row["id"]: row for row in hotels if row["active"]}
+        active = set(hotel_map.keys())
         selected = [
             next((row for row in types if row["id"] == room_id and row["hotelId"] in active), None)
             for room_id in input_value["roomTypeIds"]
@@ -221,23 +223,33 @@ class Operations:
         unavailable = [row["id"] for row in selected if row["id"] not in snapshots]
         columns = ["Tiêu chí", *[row["name"] + " · " + row["hotelName"] for row in selected]]
         values = lambda function: [function(item, snapshots.get(item["id"])) for item in selected]
+
+        def _rating_label(item, _row):
+            h = hotel_map.get(item["hotelId"], {})
+            if h.get("averageRating") is not None and h.get("reviewCount"):
+                return f"★ {h['averageRating']:.1f} ({h['reviewCount']} đánh giá)"
+            return "Chưa có đánh giá"
+
         table = {"columns": columns, "rows": [
+            ["Vị trí", *values(lambda item, _row: hotel_map.get(item["hotelId"], {}).get("address", "—"))],
+            ["Đánh giá", *values(_rating_label)],
             ["Giá/phòng/đêm", *values(lambda _type, row: money(row["pricePerNight"]) if row else "Chưa có báo giá phù hợp")],
             [f"Tổng {state['rooms']} phòng / {nights} đêm", *values(lambda _type, row: money(row["totalForRequestedRooms"]) if row else "—")],
             ["Khách tiêu chuẩn / tối đa", *values(lambda item, _row: f"{item['standardOccupancy']} / {item['maxOccupancy']}")],
             ["Phòng trống", *values(lambda _type, row: str(row["availableRooms"]) if row else "Không đủ phòng hoặc sức chứa")],
             ["Ngân sách", *values(lambda _type, row: "—" if not row else "Phù hợp" if row["withinBudget"] else "Vượt ngân sách")],
-            ["Mô tả", *values(lambda item, _row: (item["description"][:1000] or "Chưa có mô tả"))],
+            ["Chính sách hủy", *values(lambda _item, _row: "Miễn phí hủy trước 24h (trễ phí 20%)")],
+            ["Mô tả & tiện ích", *values(lambda item, _row: (item["description"][:1000] or "Chưa có mô tả"))],
         ]}
-        answer = (
+        summary_line = (
             f"So sánh cùng kỳ {state['checkIn']} → {state['checkOut']} cho {state['guests']} khách/phòng. " +
             (f"Gợi ý {recommended['roomTypeName']} tại {recommended['hotelName']}" +
              (" theo sức chứa tối đa, sau đó giá thấp nhất." if input_value["preference"] == "capacity"
               else " theo tổng giá thấp nhất trong ngân sách.") if recommended else
              "Chưa có lựa chọn còn phòng phù hợp ngân sách để đề xuất.") +
-            (" Một số lựa chọn hiện không đủ phòng hoặc sức chứa." if unavailable else "") +
-            " Chưa kiểm chứng tiện nghi ngoài dữ liệu mô tả; kiểm tra lại giá khi đặt."
+            (" Một số lựa chọn hiện không đủ phòng hoặc sức chứa." if unavailable else "")
         )
+        answer = f"{advice}\n\n{summary_line}" if advice else summary_line
         return _result("comparison", answer, {
             **state, "choices": [{"roomTypeId": row["id"], "name": row["name"], "hotelName": row["hotelName"]}
                                  for row in selected],

@@ -162,7 +162,12 @@ class HotelClient:
                     not isinstance(row.get("name"), str) or not isinstance(row.get("address"), str) or
                     not isinstance(row.get("active"), bool)):
                 _invalid()
-            result.append({key: row[key] for key in ("id", "name", "address", "active")})
+            item = {key: row[key] for key in ("id", "name", "address", "active")}
+            if isinstance(row.get("averageRating"), (int, float)) and not isinstance(row.get("averageRating"), bool):
+                item["averageRating"] = float(row["averageRating"])
+            if _count(row.get("reviewCount")):
+                item["reviewCount"] = row["reviewCount"]
+            result.append(item)
         return result
 
     def availability(self, input_value):

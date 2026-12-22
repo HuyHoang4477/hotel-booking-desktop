@@ -15,7 +15,7 @@ export interface AiInsight {
   detail: string;
 }
 export interface AiAlternative {
-  type: "budget" | "date_shift";
+  type: "budget" | "date_shift" | "recommendation";
   label: string;
   detail: string;
   suggestedFilters: SearchFilters;

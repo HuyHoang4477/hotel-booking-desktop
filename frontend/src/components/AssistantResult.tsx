@@ -52,6 +52,19 @@ function buildQuickChips(
     return chips;
 }
 
+function buildSearchHref(filters: SearchFilters) {
+  const params = new URLSearchParams();
+  if (filters.location) params.set("location", filters.location);
+  if (filters.hotelId) params.set("hotelId", String(filters.hotelId));
+  if (filters.checkIn) params.set("checkIn", filters.checkIn);
+  if (filters.checkOut) params.set("checkOut", filters.checkOut);
+  if (filters.guests) params.set("guests", String(filters.guests));
+  if (filters.rooms) params.set("rooms", String(filters.rooms));
+  if (filters.maxPricePerNight) params.set("maxPrice", String(filters.maxPricePerNight));
+  else if (filters.maxTotalPrice) params.set("maxPrice", String(filters.maxTotalPrice));
+  return `/search?${params.toString()}`;
+}
+
 export function AssistantResult({
     result,
     selected = [],
@@ -74,7 +87,7 @@ export function AssistantResult({
 
     return (
         <div className="ai-result">
-            <p className="ai-answer">{result.answer}</p>
+            <p className="ai-answer" style={{ whiteSpace: "pre-line" }}>{result.answer}</p>
             {!!quickChips.length && (
                 <div className="ai-chips" role="group" aria-label="Gợi ý bổ sung nhanh">
                     <span>Chọn nhanh:</span>
@@ -106,7 +119,11 @@ export function AssistantResult({
                         <div key={`${alt.label}-${index}`} className="ai-alt-card">
                             <div>
                                 <span className="ai-alt-tag">
-                                    {alt.type === "budget" ? "Gần ngân sách" : "Đổi ngày trống"}
+                                    {alt.type === "budget"
+                                        ? "Gần ngân sách"
+                                        : alt.type === "recommendation"
+                                            ? "Gợi ý phù hợp"
+                                            : "Đổi ngày trống"}
                                 </span>
                                 <strong>{alt.label}</strong>
                                 <p>{alt.detail}</p>
@@ -118,9 +135,12 @@ export function AssistantResult({
                                         disabled={busy}
                                         onClick={() => onApplyFilters(alt.suggestedFilters, alt.label)}
                                     >
-                                        Thử phương án này →
+                                        Kiểm tra phòng trống →
                                     </button>
                                 )}
+                                <Link className="ai-alt-book" href={buildSearchHref(alt.suggestedFilters)}>
+                                    Mở trang Tìm phòng ↗
+                                </Link>
                                 {alt.bookingPath && /^\/book\?/.test(alt.bookingPath) && (
                                     <Link className="ai-alt-book" href={alt.bookingPath}>
                                         Đặt ngay →

@@ -1,9 +1,11 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, Suspense } from "react";
-import { availabilityApi, hotelApi } from "@/lib/api/endpoints";
-import type { AvailabilitySearchResponse, HotelResponse } from "@/lib/api/types";
+import { availabilityApi, hotelApi, roomTypeApi } from "@/lib/api/endpoints";
+import type { AvailabilitySearchResponse, HotelResponse, RoomTypeResponse } from "@/lib/api/types";
 import { addHotelDays, diffHotelNights, getHotelToday, isValidIsoDate } from "@/lib/date";
 import { RoomTypeCard } from "@/components/RoomTypeCard";
 import { SearchForm } from "@/components/SearchForm";
@@ -78,6 +80,9 @@ function SearchContent() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [searched, setSearched] = useState(false);
+    const [previewRoom, setPreviewRoom] = useState<AvailabilitySearchResponse | null>(null);
+    const [previewDetail, setPreviewDetail] = useState<RoomTypeResponse | null>(null);
+    const [previewLoading, setPreviewLoading] = useState(false);
 
     // Client-side instant refinements
     const [nameQuery, setNameQuery] = useState("");
@@ -156,6 +161,29 @@ function SearchContent() {
             active = false;
         };
     }, [checkIn, checkOut, rawCheckIn, rawCheckOut, guests, rooms, hotelId, minPrice, maxPrice, amenityIds]);
+
+    useEffect(() => {
+        if (!previewRoom) {
+            setPreviewDetail(null);
+            setPreviewLoading(false);
+            return;
+        }
+        let active = true;
+        setPreviewDetail(null);
+        setPreviewLoading(true);
+        roomTypeApi.get(previewRoom.roomTypeId)
+            .then((detail) => { if (active) setPreviewDetail(detail); })
+            .catch(() => {})
+            .finally(() => { if (active) setPreviewLoading(false); });
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setPreviewRoom(null);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => {
+            active = false;
+            window.removeEventListener("keydown", onKeyDown);
+        };
+    }, [previewRoom]);
 
     const hotelMap = useMemo(() => new Map(hotels.map((h) => [h.id, h])), [hotels]);
     const destinationCounts = useMemo(() => buildDestinationCounts(hotels), [hotels]);
@@ -589,6 +617,7 @@ function SearchContent() {
                                         checkIn={checkIn}
                                         checkOut={checkOut}
                                         guests={guests}
+                                        onPreview={setPreviewRoom}
                                     />
                                 ))}
                             </div>
@@ -652,6 +681,146 @@ function SearchContent() {
                     </div>
                 </div>
             )}
+
+            {/* ─── Room Detail Preview Modal ─────────────────────────── */}
+            {previewRoom && (() => {
+                const previewHotel = hotelMap.get(previewRoom.hotelId);
+                const amenityNameMap = new Map(amenities.map(a => [a.id, a.name]));
+                const roomAmenityNames = (previewDetail?.amenityIds ?? [])
+                    .map(id => amenityNameMap.get(id))
+                    .filter((name): name is string => Boolean(name));
+                const highlightTags = roomAmenityNames.length > 0
+                    ? [...roomAmenityNames, "Miễn phí hủy trước 24h"]
+                    : ["Wi-Fi tốc độ cao", "Buffet sáng cao cấp", "Điều hòa & Phòng tắm riêng", "Dịch vụ phòng 24/7", "Miễn phí hủy trước 24h"];
+                const modalGuestCount = guests > 0 ? Math.min(guests, previewRoom.maxOccupancy) : previewRoom.standardOccupancy;
+                const modalBookUrl = `/book?roomTypeId=${previewRoom.roomTypeId}&checkIn=${checkIn}&checkOut=${checkOut}&guestCount=${modalGuestCount}`;
+
+                return (
+                    <div
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+                        onClick={() => setPreviewRoom(null)}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={previewRoom.roomTypeName}
+                    >
+                        <div
+                            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setPreviewRoom(null)}
+                                aria-label="Đóng chi tiết phòng"
+                                className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+                            >
+                                ×
+                            </button>
+
+                            {(previewDetail?.imageUrl || previewRoom.imageUrl) && (
+                                <div className="relative h-72 w-full bg-navy-900 sm:h-80">
+                                    <Image
+                                        unoptimized
+                                        width={1024}
+                                        height={768}
+                                        src={previewDetail?.imageUrl || previewRoom.imageUrl || ""}
+                                        alt={previewRoom.roomTypeName}
+                                        className="h-full w-full object-cover"
+                                    />
+                                </div>
+                            )}
+
+                            <div className="space-y-5 p-6">
+                                <div>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="text-xs font-semibold uppercase tracking-wider text-[#8c6f3e]">
+                                            {previewRoom.hotelName}
+                                        </p>
+                                        {previewHotel && (previewHotel.reviewCount ?? 0) > 0 && previewHotel.averageRating != null && (
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                                                ★ {previewHotel.averageRating.toFixed(1)} ({previewHotel.reviewCount} đánh giá)
+                                            </span>
+                                        )}
+                                    </div>
+                                    <h2 className="mt-1 font-heading text-2xl font-bold text-navy-900">
+                                        {previewRoom.roomTypeName}
+                                    </h2>
+                                    {previewHotel?.address && (
+                                        <p className="mt-1 text-xs text-gray-500">{previewHotel.address}</p>
+                                    )}
+                                    <p className="mt-2 text-sm leading-relaxed text-gray-600">
+                                        {previewLoading
+                                            ? "Đang tải mô tả chi tiết phòng…"
+                                            : (previewDetail?.description || "Phòng nghỉ tiêu chuẩn cao cấp, đầy đủ tiện nghi hiện đại.")}
+                                    </p>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#e3eadc] bg-[#f7faf5] p-4 text-xs">
+                                    <div>
+                                        <span className="text-gray-500">Sức chứa tiêu chuẩn / tối đa</span>
+                                        <p className="mt-1 font-semibold text-[#1f4b38]">
+                                            {previewRoom.standardOccupancy} – {previewRoom.maxOccupancy} khách / phòng
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <span className="text-gray-500">Tình trạng phòng trống</span>
+                                        <p className={`mt-1 font-semibold ${previewRoom.availableRooms <= 2 ? "text-danger-600" : "text-[#1f4b38]"}`}>
+                                            Còn {previewRoom.availableRooms} phòng trống
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <span className="text-gray-500">Lịch lưu trú đã chọn</span>
+                                        <p className="mt-1 font-semibold text-[#1f4b38]">
+                                            {checkIn} → {checkOut} ({previewRoom.nights} đêm)
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <span className="text-gray-500">Giờ nhận / trả phòng</span>
+                                        <p className="mt-1 font-semibold text-[#1f4b38]">Nhận từ 14:00 · Trả trước 12:00</p>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                                        Tiện nghi & Chính sách nổi bật
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {highlightTags.map(tag => (
+                                            <span key={tag} className="rounded-full border border-[#d6e2cd] bg-[#f5f9f0] px-3 py-1 text-xs font-medium text-[#2c4d3e]">
+                                                {tag}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-gray-100 pt-4">
+                                    <div>
+                                        <span className="text-xs text-gray-400">
+                                            {formatVnd(String(previewRoom.pricePerNight))}/đêm · Tổng ({previewRoom.nights} đêm)
+                                        </span>
+                                        <p className="font-heading text-2xl font-bold text-brand-600">
+                                            {formatVnd(String(previewRoom.totalPrice))}
+                                        </p>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Link
+                                            href={`/hotels/${previewRoom.hotelId}`}
+                                            className="btn-secondary"
+                                        >
+                                            Xem khách sạn
+                                        </Link>
+                                        <Link
+                                            href={modalBookUrl}
+                                            className="btn-primary"
+                                        >
+                                            Đặt ngay →
+                                        </Link>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
         </div>
     );
 }

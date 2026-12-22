@@ -215,6 +215,24 @@ export default function PaymentPage({ params }: { params: Promise<{ id: string }
                                 VNPay đã mở trong cửa sổ thanh toán. Sau khi thanh toán, quay lại ứng dụng để xem trạng thái.
                             </p>
                         )}
+                        {(booking.status === "CONFIRMED" || booking.status === "CHECKED_IN") && (
+                            <div className="rounded-xl border border-[#cde0c6] bg-[#f4f9f1] p-4 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-[#2f5b47]">
+                                        ✦ Your trip is confirmed! · Trợ lý AI sau đặt phòng
+                                    </p>
+                                    <p className="mt-1 text-sm text-navy-900">
+                                        AI tự động đề xuất lịch trình từng ngày, địa điểm ăn uống phù hợp ngân sách &amp; thời gian di chuyển từ {booking.hotelName}.
+                                    </p>
+                                </div>
+                                <Link
+                                    href={`/desktop/assistant?bookingId=${booking.id}`}
+                                    className="btn-primary shrink-0"
+                                >
+                                    ✦ Xem lịch trình AI đề xuất →
+                                </Link>
+                            </div>
+                        )}
                         <div className="flex flex-wrap items-start gap-3">
                             {booking.status === "PENDING_PAYMENT" && (
                                 <button

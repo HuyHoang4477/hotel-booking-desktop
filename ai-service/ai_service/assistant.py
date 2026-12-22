@@ -5,7 +5,7 @@ from .contracts import read_context
 from .errors import AppError, bad_request
 from .knowledge import faq
 from .operations import create_operations, money
-from .validation import filters, iso_timestamp, normalize, only_keys, text
+from .validation import filters, iso_timestamp, normalize, only_keys, text, today_in
 
 LABELS = {
     "location": "địa điểm hoặc khách sạn", "checkIn": "ngày nhận phòng",
@@ -15,6 +15,24 @@ LIMITATIONS = {
     "amenities": "tiện nghi", "proximity": "khoảng cách đến biển/địa danh",
     "accessibility": "điều kiện tiếp cận", "other": "yêu cầu bổ sung",
 }
+COASTAL_CUES = (
+    "bien", "beach", "ocean", "sea", "dao", "vinh", "boi", "tam bien",
+    "phu quoc", "da nang", "nha trang", "hoi an", "ha long", "hai phong",
+    "vung tau", "mui ne", "quy nhon", "cam ranh", "cat ba", "phan thiet",
+)
+QUIET_CUES = (
+    "yen tinh", "nghi duong", "resort", "spa", "thu gian", "retreat",
+    "boutique", "villa", "rieng tu", "lang man", "thien nhien", "da lat",
+    "sapa", "ninh binh", "hoi an", "phu quoc",
+)
+CITY_CUES = (
+    "trung tam", "cong tac", "thanh pho", "city", "mua sam", "ha noi",
+    "ho chi minh", "sai gon", "business", "executive",
+)
+VIBE_TRIGGERS = (
+    "bien", "yen tinh", "nghi duong", "goi y", "tu van", "nen di dau",
+    "dia diem", "resort", "spa", "nui", "lang man", "gia dinh", "thu gian",
+)
 
 
 def _response(kind, answer, state, extra=None):
@@ -158,6 +176,286 @@ class Assistant:
             extra,
         )
 
+    def _recommend(self, parsed, message, disclaimer=None):
+        state = {"rooms": 1, **filters(parsed.get("filters") or {}, self.config.timezone, self.now())}
+        nights = parsed.get("nights") or 1
+        guests = state.get("guests") or 2
+        rooms_count = state.get("rooms") or 1
+        per_night_budget = state.get("maxPricePerNight")
+        if per_night_budget is None and state.get("maxTotalPrice") is not None:
+            per_night_budget = state["maxTotalPrice"] // max(1, nights * rooms_count)
+
+        norm_msg = normalize(message)
+        wants_coastal = any(cue in norm_msg for cue in ("bien", "beach", "ocean", "sea", "dao", "vinh", "tam bien"))
+        wants_quiet = any(cue in norm_msg for cue in ("yen tinh", "nghi duong", "resort", "spa", "thu gian", "retreat", "rieng tu", "lang man"))
+        wants_city = any(cue in norm_msg for cue in ("trung tam", "cong tac", "thanh pho", "mua sam", "city"))
+
+        active_hotels = [h for h in self.hotel_client.hotels() if h.get("active")]
+        hotel_by_id = {h["id"]: h for h in active_hotels}
+        location_words = normalize(state["location"]).split() if state.get("location") else []
+
+        try:
+            all_room_types = self.hotel_client.room_types()
+        except AppError:
+            all_room_types = []
+
+        scored_hotels = {}
+        for rt in all_room_types:
+            hotel = hotel_by_id.get(rt["hotelId"])
+            if not hotel:
+                continue
+            if state.get("hotelId") and hotel["id"] != state["hotelId"]:
+                continue
+            hotel_hay = normalize(f"{hotel['name']} {hotel['address']}")
+            if location_words and not all(w in hotel_hay.split() for w in location_words):
+                continue
+            if rt["maxOccupancy"] < guests:
+                continue
+
+            room_hay = normalize(f"{hotel['name']} {hotel['address']} {rt['name']} {rt.get('description', '')}")
+            score = 0
+            tags = []
+            if wants_coastal and any(cue in room_hay for cue in COASTAL_CUES):
+                score += 6
+                tags.append("điểm đến biển")
+            if wants_quiet and any(cue in room_hay for cue in QUIET_CUES):
+                score += 5
+                tags.append("nghỉ dưỡng yên tĩnh")
+            if wants_city and any(cue in room_hay for cue in CITY_CUES):
+                score += 4
+                tags.append("trung tâm")
+
+            price = rt["basePricePerNight"]
+            within_budget = per_night_budget is None or price <= per_night_budget
+            if within_budget:
+                score += 4
+            elif per_night_budget and price <= int(per_night_budget * 1.25):
+                score += 1
+
+            # Prefer one best room per hotel so recommendations span multiple destinations
+            candidate = (score, within_budget, -price, rt, hotel, tags)
+            prev = scored_hotels.get(hotel["id"])
+            if prev is None or (candidate[0], candidate[1], candidate[2]) > (prev[0], prev[1], prev[2]):
+                scored_hotels[hotel["id"]] = candidate
+
+        ranked = sorted(
+            scored_hotels.values(),
+            key=lambda item: (-item[0], not item[1], item[3]["basePricePerNight"], item[4]["id"]),
+        )
+        picks = ranked[:3]
+
+        today_date = Date.fromisoformat(today_in(self.config.timezone, self.now()))
+        default_in = state.get("checkIn") or (today_date + timedelta(days=1)).isoformat()
+        default_out = state.get("checkOut") or (Date.fromisoformat(default_in) + timedelta(days=nights)).isoformat()
+
+        alternatives = []
+        for _score, within_budget, _neg_price, rt, hotel, tags in picks:
+            tag_note = f" · {', '.join(tags)}" if tags else ""
+            rating_note = (
+                f" · ★ {hotel['averageRating']:.1f} ({hotel['reviewCount']} đánh giá)"
+                if hotel.get("averageRating") is not None and hotel.get("reviewCount")
+                else ""
+            )
+            budget_note = "" if within_budget else " (nhỉnh hơn ngân sách nhẹ)"
+            suggested = {
+                **{k: v for k, v in state.items() if k != "choices"},
+                "hotelId": hotel["id"],
+                "location": hotel["name"],
+                "checkIn": default_in,
+                "checkOut": default_out,
+                "guests": guests,
+                "rooms": rooms_count,
+            }
+            if not within_budget:
+                suggested.pop("maxPricePerNight", None)
+                suggested.pop("maxTotalPrice", None)
+            alternatives.append({
+                "type": "recommendation",
+                "label": f"{hotel['name']} — {rt['name']}",
+                "detail": f"{hotel['address']}{rating_note} · Từ {money(rt['basePricePerNight'])}/đêm{budget_note}{tag_note} · Kiểm tra phòng {default_in} → {default_out}",
+                "suggestedFilters": suggested,
+            })
+
+        # Persist recommended choices so follow-up "So sánh 3 khách sạn này" works seamlessly
+        next_state = {
+            **state,
+            "choices": [
+                {"roomTypeId": item[3]["id"], "name": item[3]["name"], "hotelName": item[4]["name"]}
+                for item in picks
+            ],
+        }
+        if not next_state.get("checkIn"):
+            next_state["checkIn"] = default_in
+            next_state["checkOut"] = default_out
+        if not next_state.get("guests"):
+            next_state["guests"] = guests
+
+        missing = [key for key in ("checkIn", "checkOut") if key not in state]
+        if "guests" not in state:
+            missing.append("guests")
+
+        reply_parts = []
+        if parsed.get("reply"):
+            reply_parts.append(parsed["reply"])
+        elif picks:
+            names = ", ".join(f"{item[4]['name']} ({item[4]['address']})" for item in picks[:3])
+            reply_parts.append(f"Với nhu cầu của bạn, mình gợi ý một số điểm dừng chân phù hợp trong hệ thống LuxHotel như: {names}.")
+        else:
+            reply_parts.append("Mình có thể gợi ý khách sạn và tìm phòng trống theo nhu cầu của bạn.")
+
+        if picks:
+            reply_parts.append(
+                "Bạn có thể bấm trực tiếp vào một gợi ý bên dưới để kiểm tra phòng trống, mở trang Tìm phòng, hoặc hỏi tiếp \"Trong 3 khách sạn này cái nào đáng tiền nhất?\" để mình so sánh chi tiết nhé."
+            )
+        if disclaimer:
+            reply_parts.append(disclaimer)
+
+        return _response(
+            "clarification",
+            " ".join(reply_parts),
+            next_state,
+            {
+                "missing": missing,
+                "alternatives": alternatives,
+                "sources": [
+                    {"title": "Danh sách khách sạn đang hoạt động", "path": "/api/hotels"},
+                    {"title": "Danh mục hạng phòng & giá cơ sở", "path": "/api/room-types"},
+                ],
+                "retrievedAt": iso_timestamp(self.now()),
+            },
+        )
+
+    def _hotel_qa(self, parsed, message, context):
+        state = {**context, **filters(parsed.get("filters") or {}, self.config.timezone, self.now())}
+        hotels = [h for h in self.hotel_client.hotels() if h.get("active")]
+        hotel = None
+        if state.get("hotelId"):
+            hotel = next((h for h in hotels if h["id"] == state["hotelId"]), None)
+        if not hotel and state.get("location"):
+            words = normalize(state["location"]).split()
+            hotel = next(
+                (h for h in hotels if words and all(w in normalize(f"{h['name']} {h['address']}").split() for w in words)),
+                None,
+            )
+        try:
+            all_rooms = self.hotel_client.room_types()
+        except AppError:
+            all_rooms = []
+        hotel_rooms = [rt for rt in all_rooms if hotel and rt["hotelId"] == hotel["id"]]
+
+        insights = []
+        table = None
+        if hotel:
+            rating_str = (
+                f"★ {hotel['averageRating']:.1f}/5 ({hotel['reviewCount']} đánh giá)"
+                if hotel.get("averageRating") is not None and hotel.get("reviewCount")
+                else "Chưa có đánh giá"
+            )
+            insights.append({
+                "level": "info",
+                "title": f"{hotel['name']} · {rating_str}",
+                "detail": f"Địa chỉ: {hotel['address']}. Giờ nhận phòng tiêu chuẩn từ 14:00, trả phòng trước 12:00. Miễn phí hủy trước 24h so với giờ nhận phòng.",
+            })
+        if hotel_rooms:
+            table = {
+                "columns": ["Hạng phòng", "Sức chứa", "Giá cơ sở/đêm", "Mô tả & tiện ích"],
+                "rows": [
+                    [
+                        rt["name"],
+                        f"{rt['standardOccupancy']}–{rt['maxOccupancy']} khách",
+                        money(rt["basePricePerNight"]),
+                        (rt.get("description") or "Phòng tiêu chuẩn đầy đủ tiện nghi.")[:240],
+                    ]
+                    for rt in hotel_rooms[:5]
+                ],
+            }
+            guests = state.get("guests") or 2
+            suitable = [rt for rt in hotel_rooms if rt["maxOccupancy"] >= guests]
+            if suitable:
+                insights.append({
+                    "level": "positive",
+                    "title": f"Phù hợp cho {guests} khách ({len(suitable)} hạng phòng)",
+                    "detail": "Các hạng phòng phù hợp: " + ", ".join(f"{rt['name']} (tối đa {rt['maxOccupancy']} khách)" for rt in suitable[:3]) + ". Chi tiết bữa sáng/phụ thu vui lòng kiểm tra mô tả phòng hoặc xác nhận với lễ tân khi nhận phòng.",
+                })
+
+        answer = parsed.get("reply") or (
+            f"Thông tin chi tiết về {hotel['name']}:" if hotel
+            else "Dưới đây là thông tin tham khảo từ hệ thống LuxHotel. Bạn có thể chọn một khách sạn cụ thể để mình kiểm tra chi tiết từng hạng phòng nhé."
+        )
+        return _response(
+            "clarification",
+            answer,
+            state,
+            {
+                "insights": insights,
+                **({"table": table} if table else {}),
+                "sources": [
+                    {"title": "Thông tin khách sạn", "path": "/api/hotels"},
+                    {"title": "Thông tin loại phòng", "path": "/api/room-types"},
+                ],
+                "retrievedAt": iso_timestamp(self.now()),
+            },
+        )
+
+    def _post_booking(self, parsed, message, context):
+        booking = context.get("booking")
+        metrics = []
+        insights = []
+        nights = parsed.get("nights") or 1
+        if booking:
+            if booking.get("checkIn") and booking.get("checkOut"):
+                try:
+                    nights = max(1, (Date.fromisoformat(booking["checkOut"]) - Date.fromisoformat(booking["checkIn"])).days)
+                except ValueError:
+                    nights = 1
+            if booking.get("code"):
+                metrics.append({"label": "Mã đặt phòng", "value": booking["code"]})
+            if booking.get("hotelName"):
+                metrics.append({"label": "Khách sạn", "value": booking["hotelName"]})
+            if booking.get("roomTypeName"):
+                metrics.append({"label": "Hạng phòng", "value": booking["roomTypeName"]})
+            if booking.get("checkIn") and booking.get("checkOut"):
+                metrics.append({"label": "Lịch lưu trú", "value": f"{booking['checkIn']} → {booking['checkOut']} ({nights} đêm)"})
+            if booking.get("guestCount"):
+                metrics.append({"label": "Số khách", "value": f"{booking['guestCount']} khách"})
+            if booking.get("totalPrice") is not None:
+                metrics.append({"label": "Tổng tiền", "value": money(booking["totalPrice"])})
+            insights.append({
+                "level": "info",
+                "title": "Lưu ý nhận / trả phòng & chính sách",
+                "detail": "Nhận phòng từ 14:00 · Trả phòng trước 12:00. Mang theo CCCD/Hộ chiếu trùng tên người đặt. Miễn phí hủy trước 24h (hủy trễ áp dụng phí 20% theo quy định).",
+            })
+
+        if parsed.get("reply"):
+            answer = parsed["reply"]
+        elif booking:
+            hotel_name = booking.get("hotelName", "khách sạn đã đặt")
+            room_name = booking.get("roomTypeName", "hạng phòng đã chọn")
+            days = nights + 1
+            answer = (
+                f"Tóm tắt kỳ nghỉ {days} ngày {nights} đêm của bạn tại {hotel_name} ({room_name}):\n"
+                f"• Ngày 1: Check-in từ 14:00, nghỉ ngơi tận hưởng tiện ích khách sạn, chiều dạo biển/tham quan khu vực lân cận, tối thưởng thức ẩm thực đặc sản địa phương.\n"
+                f"• Ngày {days}: Dùng bữa sáng, thư giãn buổi sáng và làm thủ tục trả phòng trước 12:00.\n"
+                f"Bạn có thể hỏi thêm mình về quán ăn ngon gần {hotel_name}, lịch trình chi tiết hơn hoặc quy định nhận/trả phòng nhé!"
+            )
+        else:
+            answer = (
+                "Mình sẵn sàng hỗ trợ tóm tắt đặt phòng, lên lịch trình du lịch, gợi ý quán ăn địa phương và giải đáp chính sách nhận/trả phòng. "
+                "Bạn có thể bấm nút 'Lên lịch trình & hỗ trợ kỳ nghỉ' từ đơn trong mục Đặt phòng của tôi hoặc cho mình biết tên khách sạn & số ngày ở nhé!"
+            )
+
+        return _response(
+            "clarification",
+            answer,
+            context,
+            {
+                **({"metrics": metrics} if metrics else {}),
+                **({"insights": insights} if insights else {}),
+                "sources": [{"title": "Thông tin đặt phòng & tư vấn kỳ nghỉ LuxHotel", "path": "/desktop/bookings"}],
+                "retrievedAt": iso_timestamp(self.now()),
+            },
+        )
+
     def chat(self, body, access_token=None):
         only_keys(body, ("message", "context"))
         message = text(body.get("message"), "message", 2000)
@@ -166,7 +464,11 @@ class Assistant:
         if parsed["intent"] == "unsupported":
             return _response(
                 "unsupported",
-                "Tôi có thể tìm/so sánh phòng, giải đáp hướng dẫn và đọc dữ liệu vận hành hoặc báo cáo theo quyền tài khoản. Với thao tác đặt/hủy/thanh toán, bạn vui lòng thực hiện trong ứng dụng.",
+                parsed.get("reply") or (
+                    "Mình có thể gợi ý địa điểm nghỉ dưỡng, tìm & so sánh phòng trống, giải đáp quy trình đặt phòng/VNPay, "
+                    "lên lịch trình sau khi đặt phòng, hoặc hỗ trợ số liệu lễ tân & báo cáo theo quyền tài khoản. "
+                    "Với thao tác đặt, hủy hoặc thanh toán, bạn thực hiện trực tiếp trong ứng dụng nhé."
+                ),
                 context,
             )
         if parsed["intent"] == "faq":
@@ -174,21 +476,48 @@ class Assistant:
             if not entry:
                 raise AppError(502, "LLM_INVALID_RESPONSE", "Chưa có nội dung xác thực cho câu hỏi này.")
             return _response("faq", entry["answer"], context, {"sources": entry["sources"]})
+        if parsed["intent"] == "post_booking":
+            return self._post_booking(parsed, message, context)
+        if parsed["intent"] == "hotel_qa":
+            return self._hotel_qa(parsed, message, context)
+
+        disclaimer = None
         if parsed["unsupported"]:
-            return _response(
-                "clarification",
-                "Dữ liệu hiện tại chưa đủ để kiểm chứng " +
+            disclaimer = (
+                "Lưu ý nhỏ: dữ liệu hệ thống chưa kiểm chứng chi tiết " +
                 ", ".join(LIMITATIONS[item] for item in parsed["unsupported"]) +
-                ". Bạn có muốn tìm theo địa điểm, ngày, số khách mỗi phòng và ngân sách trước không?",
-                parsed["filters"], {"unsupported": parsed["unsupported"]},
+                ", nhưng mình vẫn lọc theo các tiêu chí còn lại để bạn tham khảo."
             )
+
+        if parsed["intent"] == "recommend":
+            return self._recommend(parsed, message, disclaimer=disclaimer)
         if parsed["intent"] == "compare":
-            return self.operations.compare({"filters": parsed["filters"], **parsed["comparison"]})
+            comp = dict(parsed["comparison"])
+            if len(comp.get("roomTypeIds") or []) < 2 and len(context.get("choices") or []) >= 2:
+                comp["roomTypeIds"] = [c["roomTypeId"] for c in context["choices"][:3]]
+            merged_filters = {**{k: v for k, v in context.items() if k in ("location", "hotelId", "checkIn", "checkOut", "guests", "rooms", "maxPricePerNight", "maxTotalPrice")}, **parsed["filters"]}
+            return self.operations.compare({"filters": merged_filters, **comp}, advice=parsed.get("reply"))
         if parsed["intent"] == "staff":
             return self.operations.staff(parsed["staff"], access_token)
         if parsed["intent"] == "report":
             return self.operations.report(parsed["report"], access_token)
-        return self.search(parsed["filters"])
+
+        # Search intent: if user hasn't picked a hotel/location yet and expressed travel preferences,
+        # proactively recommend matching destinations/hotels instead of returning a dry missing-fields prompt.
+        f = parsed["filters"]
+        norm_msg = normalize(message)
+        if (not f.get("hotelId") and not f.get("location")) and (
+            any(trigger in norm_msg for trigger in VIBE_TRIGGERS) or parsed.get("reply") or disclaimer
+        ):
+            return self._recommend(parsed, message, disclaimer=disclaimer)
+
+        result = self.search(f)
+        if disclaimer:
+            result["answer"] = f"{result['answer']} {disclaimer}"
+            result["unsupported"] = parsed["unsupported"]
+        elif parsed.get("reply") and result["kind"] == "clarification":
+            result["answer"] = f"{parsed['reply']} {result['answer']}"
+        return result
 
     def compare(self, body):
         return self.operations.compare(body)

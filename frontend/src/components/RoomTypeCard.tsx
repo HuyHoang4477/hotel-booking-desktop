@@ -1,3 +1,5 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import type { AvailabilitySearchResponse } from "@/lib/api/types";
@@ -17,9 +19,10 @@ interface RoomTypeCardProps {
     checkIn: string;
     checkOut: string;
     guests?: number;
+    onPreview?: (room: AvailabilitySearchResponse) => void;
 }
 
-export function RoomTypeCard({ room, checkIn, checkOut, guests }: RoomTypeCardProps) {
+export function RoomTypeCard({ room, checkIn, checkOut, guests, onPreview }: RoomTypeCardProps) {
     const requestedGuests =
         typeof guests === "number" && Number.isFinite(guests) && guests > 0
             ? Math.min(Math.trunc(guests), room.maxOccupancy)
@@ -34,8 +37,14 @@ export function RoomTypeCard({ room, checkIn, checkOut, guests }: RoomTypeCardPr
 
     return (
         <div className="card overflow-hidden flex flex-col group transition-all duration-300 hover:shadow-xl hover:-translate-y-1">
-            {/* Room Image */}
-            <div className="relative h-48 w-full overflow-hidden bg-navy-900">
+            {/* Room Image (clickable to preview details) */}
+            <button
+                type="button"
+                onClick={() => onPreview?.(room)}
+                disabled={!onPreview}
+                aria-label={`Xem chi tiết phòng ${room.roomTypeName}`}
+                className={`relative h-48 w-full overflow-hidden bg-navy-900 text-left focus:outline-none ${onPreview ? "cursor-pointer" : "cursor-default"}`}
+            >
                 {room.imageUrl ? (
                     <Image
                         unoptimized
@@ -66,6 +75,12 @@ export function RoomTypeCard({ room, checkIn, checkOut, guests }: RoomTypeCardPr
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
+                {onPreview && (
+                    <div className="absolute top-3 left-3 rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#1f4b38] opacity-0 shadow-sm backdrop-blur-sm transition-opacity group-hover:opacity-100">
+                        Xem chi tiết phòng
+                    </div>
+                )}
+
                 <div className="absolute top-3 right-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
                     {room.standardOccupancy}–{room.maxOccupancy} khách
                 </div>
@@ -76,7 +91,7 @@ export function RoomTypeCard({ room, checkIn, checkOut, guests }: RoomTypeCardPr
                     </h3>
                     <p className="text-xs text-navy-200 line-clamp-1">{room.hotelName}</p>
                 </div>
-            </div>
+            </button>
 
             {/* Body */}
             <div className="flex flex-1 flex-col justify-between p-5">
@@ -103,14 +118,25 @@ export function RoomTypeCard({ room, checkIn, checkOut, guests }: RoomTypeCardPr
                     </div>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
                     <div>
                         <p className="text-xs text-gray-500">Tổng cộng ({room.nights} đêm)</p>
                         <p className="text-lg font-bold text-navy-900">{formatPrice(room.totalPrice)}</p>
                     </div>
-                    <Link href={bookUrl} className="btn-primary">
-                        Đặt ngay
-                    </Link>
+                    <div className="flex items-center gap-2">
+                        {onPreview && (
+                            <button
+                                type="button"
+                                onClick={() => onPreview(room)}
+                                className="btn-secondary px-3.5 py-2 text-sm"
+                            >
+                                Chi tiết
+                            </button>
+                        )}
+                        <Link href={bookUrl} className="btn-primary">
+                            Đặt ngay
+                        </Link>
+                    </div>
                 </div>
             </div>
         </div>

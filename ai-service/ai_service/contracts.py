@@ -77,10 +77,39 @@ def report_request(value=_MISSING):
     return result
 
 
+def booking_context(value=_MISSING):
+    if value is _MISSING or value is None:
+        return None
+    only_keys(
+        value,
+        ("id", "code", "hotelId", "hotelName", "roomTypeName", "checkIn", "checkOut", "guestCount", "status", "totalPrice", "address"),
+        "booking",
+    )
+    result = {}
+    if value.get("id") is not None:
+        result["id"] = positive_id(value["id"], "booking.id")
+    if value.get("hotelId") is not None:
+        result["hotelId"] = positive_id(value["hotelId"], "booking.hotelId")
+    for key, limit in (("code", 64), ("hotelName", 200), ("roomTypeName", 200), ("status", 40), ("address", 300)):
+        if value.get(key) is not None and str(value[key]).strip():
+            result[key] = text(str(value[key]), f"booking.{key}", limit)
+    for key in ("checkIn", "checkOut"):
+        if value.get(key) is not None:
+            result[key] = date(value[key], f"booking.{key}")
+    if value.get("guestCount") is not None:
+        result["guestCount"] = positive_id(value["guestCount"], "booking.guestCount")
+    if value.get("totalPrice") is not None:
+        tp = value["totalPrice"]
+        if isinstance(tp, bool) or not isinstance(tp, (int, float)) or tp < 0:
+            raise bad_request("booking.totalPrice không hợp lệ.")
+        result["totalPrice"] = int(tp)
+    return result
+
+
 def read_context(value=_MISSING, timezone="Asia/Bangkok", now=None):
     if value is _MISSING:
         value = {}
-    only_keys(value, (*FILTER_KEYS, "choices", "comparison", "staff", "report"), "context")
+    only_keys(value, (*FILTER_KEYS, "choices", "comparison", "staff", "report", "booking"), "context")
     result = filters({key: item for key, item in value.items() if key in FILTER_KEYS}, timezone, now)
     if "choices" in value:
         choices = value["choices"]
@@ -100,6 +129,8 @@ def read_context(value=_MISSING, timezone="Asia/Bangkok", now=None):
         result["staff"] = staff_request(value["staff"])
     if "report" in value:
         result["report"] = report_request(value["report"])
+    if "booking" in value and value["booking"] is not None:
+        result["booking"] = booking_context(value["booking"])
     return result
 
 
