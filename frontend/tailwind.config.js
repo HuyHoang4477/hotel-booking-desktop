@@ -3,6 +3,7 @@ const config = {
     content: [
         "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
         "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
+        "./src/lib/**/*.{js,ts,jsx,tsx,mdx}",
     ],
     theme: {
         extend: {
@@ -70,7 +71,6 @@ const config = {
                 'scale-in': 'scaleIn 0.3s ease-out',
                 'pulse-soft': 'pulseSoft 2s ease-in-out infinite',
                 'shimmer': 'shimmer 2s linear infinite',
-                'count-down': 'countDown linear',
             },
             keyframes: {
                 fadeIn: {

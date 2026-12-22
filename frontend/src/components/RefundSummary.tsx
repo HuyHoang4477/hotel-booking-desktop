@@ -10,10 +10,15 @@ const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "
 
 export function RefundSummary({ payment }: { payment: PaymentResponse }) {
     if (payment.refundStatus == null || payment.refundAmount == null) return null;
+    const statusLabel = labels[payment.refundStatus] ?? payment.refundStatus;
     return (
         <div className="text-sm">
-            <p>{labels[payment.refundStatus]} · {currency.format(payment.refundAmount)}</p>
-            {payment.refundReference && <p className="text-xs text-gray-500">Mã hoàn tiền {payment.refundReference}</p>}
+            <p>
+                {statusLabel} · {currency.format(payment.refundAmount)}
+            </p>
+            {payment.refundReference && (
+                <p className="text-xs text-gray-500">Mã hoàn tiền {payment.refundReference}</p>
+            )}
         </div>
     );
 }

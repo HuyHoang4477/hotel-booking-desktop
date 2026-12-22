@@ -29,12 +29,14 @@ export function BookingReviewPanel({
 
     async function handleSubmit(e: FormEvent) {
         e.preventDefault();
+        if (busy) return;
         setBusy(true);
         setError("");
         try {
+            const trimmed = comment.trim();
             const saved = review
-                ? await reviewApi.update(review.id, { rating, comment })
-                : await reviewApi.create({ bookingId, rating, comment });
+                ? await reviewApi.update(review.id, { rating, comment: trimmed })
+                : await reviewApi.create({ bookingId, rating, comment: trimmed });
             onSaved(saved);
             setOpen(false);
         } catch (err) {
@@ -45,7 +47,7 @@ export function BookingReviewPanel({
     }
 
     async function handleDelete() {
-        if (!review || !window.confirm("Bạn chắc chắn muốn xóa đánh giá này?")) return;
+        if (busy || !review || !window.confirm("Bạn chắc chắn muốn xóa đánh giá này?")) return;
         setBusy(true);
         setError("");
         try {
@@ -61,7 +63,10 @@ export function BookingReviewPanel({
 
     if (open) {
         return (
-            <form onSubmit={(e) => void handleSubmit(e)} className="mt-3 w-full rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 space-y-3 text-left">
+            <form
+                onSubmit={(e) => void handleSubmit(e)}
+                className="mt-3 w-full rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 space-y-3 text-left"
+            >
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-navy-900">
                         {review ? "Chỉnh sửa đánh giá của bạn" : "Đánh giá kỳ nghỉ của bạn"}
@@ -69,13 +74,18 @@ export function BookingReviewPanel({
                     <StarRating value={rating} onChange={setRating} size="md" />
                 </div>
                 <textarea
+                    aria-label="Nội dung đánh giá kỳ nghỉ"
                     className="input min-h-[84px] text-sm"
                     maxLength={1000}
                     placeholder="Chia sẻ trải nghiệm về phòng, dịch vụ, vệ sinh, vị trí… (không bắt buộc)"
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                 />
-                {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+                {error && (
+                    <p role="alert" className="text-xs text-red-600">
+                        {error}
+                    </p>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                     <button type="submit" className="btn-primary btn-sm" disabled={busy}>
                         {busy ? "Đang lưu…" : review ? "Cập nhật đánh giá" : "Gửi đánh giá"}
@@ -94,13 +104,20 @@ export function BookingReviewPanel({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                         <StarRating value={review.rating} size="sm" />
-                        <span className="text-xs font-semibold text-amber-800">Đánh giá của bạn ({review.rating}/5)</span>
+                        <span className="text-xs font-semibold text-amber-800">
+                            Đánh giá của bạn ({review.rating}/5)
+                        </span>
                     </div>
                     <div className="flex items-center gap-1">
                         <button type="button" className="btn-ghost btn-sm text-xs" disabled={busy} onClick={openForm}>
                             Chỉnh sửa
                         </button>
-                        <button type="button" className="btn-ghost btn-sm text-xs text-red-600" disabled={busy} onClick={() => void handleDelete()}>
+                        <button
+                            type="button"
+                            className="btn-ghost btn-sm text-xs text-red-600"
+                            disabled={busy}
+                            onClick={() => void handleDelete()}
+                        >
                             Xóa
                         </button>
                     </div>
@@ -108,17 +125,22 @@ export function BookingReviewPanel({
                 {review.comment && <p className="text-sm text-gray-700 whitespace-pre-line">{review.comment}</p>}
                 {review.hotelReply && (
                     <div className="mt-2 rounded-lg border border-emerald-100 bg-white p-2.5 text-xs text-gray-700">
-                        <span className="font-semibold text-[#1f4b38]">Phản hồi từ khách sạn:</span> {review.hotelReply}
+                        <span className="font-semibold text-[#1f4b38]">Phản hồi từ khách sạn:</span>{" "}
+                        {review.hotelReply}
                     </div>
                 )}
-                {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+                {error && (
+                    <p role="alert" className="text-xs text-red-600">
+                        {error}
+                    </p>
+                )}
             </div>
         );
     }
 
     return (
         <button type="button" className="btn-secondary btn-sm" onClick={openForm}>
-            ★ Viết đánh giá
+            <span aria-hidden="true">★</span> Viết đánh giá
         </button>
     );
 }

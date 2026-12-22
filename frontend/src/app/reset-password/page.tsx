@@ -2,23 +2,36 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, Suspense, useState } from "react";
+import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { LoadingSpinner, PageLoading } from "@/components/LoadingSpinner";
 
 function ResetPasswordContent() {
     const router = useRouter();
-    const email = useSearchParams().get("email") || "";
+    const email = (useSearchParams().get("email") || "").trim();
     const [otpCode, setOtpCode] = useState("");
     const [newPassword, setNewPassword] = useState("");
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [loading, setLoading] = useState(false);
+    const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (redirectTimer.current) clearTimeout(redirectTimer.current);
+        };
+    }, []);
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         setError("");
-        if (!/^\d{6}$/.test(otpCode)) { setError("OTP phải gồm 6 chữ số"); return; }
-        if (newPassword.length < 8) { setError("Mật khẩu phải từ 8 ký tự trở lên"); return; }
+        if (!/^\d{6}$/.test(otpCode)) {
+            setError("OTP phải gồm 6 chữ số");
+            return;
+        }
+        if (newPassword.length < 8) {
+            setError("Mật khẩu phải từ 8 ký tự trở lên");
+            return;
+        }
         setLoading(true);
         try {
             const res = await fetch("/api/auth/password/reset", {
@@ -32,7 +45,7 @@ function ResetPasswordContent() {
                 return;
             }
             setSuccess("Đặt lại mật khẩu thành công! Đang chuyển đến trang đăng nhập...");
-            setTimeout(() => router.push("/login"), 2000);
+            redirectTimer.current = setTimeout(() => router.push("/login"), 2000);
         } catch {
             setError("Không thể kết nối đến server");
         } finally {
@@ -45,7 +58,9 @@ function ResetPasswordContent() {
             <div className="flex min-h-[80vh] items-center justify-center px-4 text-center">
                 <div>
                     <p className="text-gray-500">Thiếu thông tin email.</p>
-                    <Link href="/forgot-password" className="btn-primary mt-4 inline-block">Quên mật khẩu</Link>
+                    <Link href="/forgot-password" className="btn-primary mt-4 inline-block">
+                        Quên mật khẩu
+                    </Link>
                 </div>
             </div>
         );
@@ -59,25 +74,57 @@ function ResetPasswordContent() {
                     Mã OTP đã được gửi đến <strong className="text-navy-800">{email}</strong>
                 </p>
                 <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-                    {error && <div className="rounded-xl border border-danger-500/20 bg-danger-50 px-4 py-3 text-sm text-danger-600">{error}</div>}
-                    {success && <div className="rounded-xl border border-success-500/20 bg-success-50 px-4 py-3 text-sm text-success-600">{success}</div>}
+                    {error && (
+                        <div role="alert" className="rounded-xl border border-danger-500/20 bg-danger-50 px-4 py-3 text-sm text-danger-600">
+                            {error}
+                        </div>
+                    )}
+                    {success && (
+                        <div role="status" className="rounded-xl border border-success-500/20 bg-success-50 px-4 py-3 text-sm text-success-600">
+                            {success}
+                        </div>
+                    )}
                     <div>
-                        <label htmlFor="otp" className="mb-1.5 block text-sm font-medium text-navy-800">Mã OTP</label>
-                        <input id="otp" inputMode="numeric" maxLength={6} required value={otpCode}
+                        <label htmlFor="otp" className="mb-1.5 block text-sm font-medium text-navy-800">
+                            Mã OTP
+                        </label>
+                        <input
+                            id="otp"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            required
+                            value={otpCode}
                             onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                            className="input tracking-[0.5em]" placeholder="000000" />
+                            className="input tracking-[0.5em]"
+                            placeholder="000000"
+                        />
                     </div>
                     <div>
-                        <label htmlFor="pw" className="mb-1.5 block text-sm font-medium text-navy-800">Mật khẩu mới</label>
-                        <input id="pw" type="password" required minLength={8} value={newPassword}
-                            onChange={(e) => setNewPassword(e.target.value)} className="input" autoComplete="new-password" />
+                        <label htmlFor="pw" className="mb-1.5 block text-sm font-medium text-navy-800">
+                            Mật khẩu mới
+                        </label>
+                        <input
+                            id="pw"
+                            type="password"
+                            required
+                            minLength={8}
+                            maxLength={100}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            className="input"
+                            autoComplete="new-password"
+                        />
                     </div>
                     <button type="submit" disabled={loading || !!success} className="btn-primary btn-lg w-full">
-                        {loading ? <LoadingSpinner size="sm" /> : "Đặt lại mật khẩu"}
+                        {loading ? <LoadingSpinner size="sm" label="Đang đặt lại mật khẩu..." /> : "Đặt lại mật khẩu"}
                     </button>
                 </form>
                 <p className="mt-6 text-center text-sm text-gray-500">
-                    Chưa nhận được mã? <Link href="/forgot-password" className="font-semibold text-brand-500 hover:text-brand-600">Gửi lại</Link>
+                    Chưa nhận được mã?{" "}
+                    <Link href="/forgot-password" className="font-semibold text-brand-500 hover:text-brand-600">
+                        Gửi lại
+                    </Link>
                 </p>
             </div>
         </div>

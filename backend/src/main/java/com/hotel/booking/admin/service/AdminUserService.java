@@ -2,6 +2,7 @@ package com.hotel.booking.admin.service;
 
 import com.hotel.booking.admin.dto.CreateStaffRequest;
 import com.hotel.booking.admin.dto.UserResponse;
+import com.hotel.booking.common.exception.BadRequestException;
 import com.hotel.booking.common.exception.EmailAlreadyExistsException;
 import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.inventory.entity.Hotel;
@@ -85,6 +86,9 @@ public class AdminUserService {
         if (user.getStatus() == UserStatus.LOCKED) {
             user.setStatus(UserStatus.ACTIVE);
         } else {
+            if (user.getRole() != null && user.getRole().getName() == RoleName.ROLE_ADMIN) {
+                throw new BadRequestException("Không thể khóa tài khoản quản trị viên.");
+            }
             user.setStatus(UserStatus.LOCKED);
         }
         return userRepository.save(user);

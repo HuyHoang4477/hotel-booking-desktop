@@ -18,6 +18,11 @@ export const VIETNAM_DESTINATIONS: DestinationOption[] = [
     { key: "sa pa", label: "Sa Pa", aliases: ["sa pa", "sapa", "lao cai", "fansipan"] },
     { key: "da lat", label: "Đà Lạt", aliases: ["da lat", "dalat", "lam dong", "xuan huong"] },
     { key: "vung tau", label: "Vũng Tàu", aliases: ["vung tau", "vungtau", "ba ria", "bai sau"] },
+    { key: "hue", label: "Huế", aliases: ["hue", "thua thien hue", "thanh pho hue"] },
+    { key: "quy nhon", label: "Quy Nhơn", aliases: ["quy nhon", "quynhon", "binh dinh"] },
+    { key: "phan thiet", label: "Phan Thiết", aliases: ["phan thiet", "phanthiet", "mui ne", "muine", "binh thuan"] },
+    { key: "ninh binh", label: "Ninh Bình", aliases: ["ninh binh", "ninhbinh", "trang an", "tam coc"] },
+    { key: "can tho", label: "Cần Thơ", aliases: ["can tho", "cantho", "ninh kieu"] },
 ];
 
 export const PRICE_BUCKETS = [
@@ -27,7 +32,8 @@ export const PRICE_BUCKETS = [
     { id: "over-5m", label: "Trên 5 triệu", min: "5000000", max: "" },
 ] as const;
 
-export function normalizeVi(value: string): string {
+export function normalizeVi(value: string | null | undefined): string {
+    if (!value) return "";
     return value
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
@@ -38,11 +44,26 @@ export function normalizeVi(value: string): string {
         .trim();
 }
 
+/** Matches alias on whole-word boundaries so "thoi an" never matches "hoi an" and "quan 10" never matches "quan 1". */
+function hasWordPhrase(normalizedHay: string, normalizedPhrase: string): boolean {
+    if (!normalizedHay || !normalizedPhrase) return false;
+    return ` ${normalizedHay} `.includes(` ${normalizedPhrase} `);
+}
+
+function matchesAlias(hay: string, compactHay: string, alias: string): boolean {
+    if (hasWordPhrase(hay, alias)) return true;
+    // Allow spaceless aliases (e.g. "danang", "hoian") only when alias has no space and is >= 5 chars
+    if (!alias.includes(" ") && alias.length >= 5) {
+        return hasWordPhrase(hay, alias) || compactHay.includes(alias);
+    }
+    return false;
+}
+
 export function detectDestination(hotel: Pick<HotelResponse, "name" | "address">): DestinationOption | null {
-    const hay = normalizeVi(`${hotel.name} ${hotel.address}`);
+    const hay = normalizeVi(`${hotel.name ?? ""} ${hotel.address ?? ""}`);
     const compact = hay.replace(/\s+/g, "");
     for (const dest of VIETNAM_DESTINATIONS) {
-        if (dest.aliases.some(alias => hay.includes(alias) || compact.includes(alias.replace(/\s+/g, "")))) {
+        if (dest.aliases.some((alias) => matchesAlias(hay, compact, alias))) {
             return dest;
         }
     }
@@ -57,7 +78,8 @@ export function resolveDestinationAliases(rawQuery: string): string[] {
         if (
             dest.key === norm ||
             normalizeVi(dest.label) === norm ||
-            dest.aliases.some(a => a === norm || a.replace(/\s+/g, "") === compact)
+            dest.aliases.some((a) => a === norm || (!a.includes(" ") && a === compact)) ||
+            dest.aliases.some((a) => matchesAlias(norm, compact, a))
         ) {
             return dest.aliases;
         }
@@ -71,19 +93,21 @@ export function matchesLocationQuery(
 ): boolean {
     const norm = normalizeVi(rawQuery);
     if (!norm) return true;
-    const hay = normalizeVi(`${hotel.name} ${hotel.address}`);
+    const hay = normalizeVi(`${hotel.name ?? ""} ${hotel.address ?? ""}`);
     const compactHay = hay.replace(/\s+/g, "");
     const compactQuery = norm.replace(/\s+/g, "");
 
-    if (hay.includes(norm) || compactHay.includes(compactQuery)) return true;
+    if (hay.includes(norm) || (compactQuery.length >= 4 && compactHay.includes(compactQuery))) {
+        return true;
+    }
 
     const aliases = resolveDestinationAliases(norm);
-    if (aliases.some(alias => hay.includes(alias) || compactHay.includes(alias.replace(/\s+/g, "")))) {
+    if (aliases.some((alias) => matchesAlias(hay, compactHay, alias))) {
         return true;
     }
 
     const tokens = norm.split(" ").filter(Boolean);
-    return tokens.length > 0 && tokens.every(tok => hay.includes(tok));
+    return tokens.length > 0 && tokens.every((tok) => hay.includes(tok));
 }
 
 export function buildDestinationCounts(hotels: HotelResponse[]) {
@@ -96,5 +120,7 @@ export function buildDestinationCounts(hotels: HotelResponse[]) {
         if (prev) prev.count += 1;
         else map.set(dest.key, { option: dest, count: 1 });
     }
-    return Array.from(map.values()).sort((a, b) => b.count - a.count || a.option.label.localeCompare(b.option.label, "vi"));
+    return Array.from(map.values()).sort(
+        (a, b) => b.count - a.count || a.option.label.localeCompare(b.option.label, "vi")
+    );
 }

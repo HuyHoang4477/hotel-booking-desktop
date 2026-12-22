@@ -1,12 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { authApi } from "@/lib/api/endpoints";
-import { errorResponse } from "@/lib/api/route-helpers";
+import { errorResponse, noStoreJson, readJsonObject } from "@/lib/api/route-helpers";
 
 export async function POST(request: NextRequest) {
+    const body = await readJsonObject(request);
+    if (!body || typeof body.email !== "string" || !body.email.trim()) {
+        return noStoreJson({ message: "Email không hợp lệ" }, 400);
+    }
     try {
-        const body = await request.json();
-        const data = await authApi.resendOtp(body.email);
-        return NextResponse.json(data);
+        const data = await authApi.resendOtp(body.email.trim());
+        return noStoreJson(data);
     } catch (err) {
         return errorResponse(err);
     }
