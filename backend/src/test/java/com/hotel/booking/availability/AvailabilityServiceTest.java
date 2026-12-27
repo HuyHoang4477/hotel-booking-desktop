@@ -84,7 +84,7 @@ class AvailabilityServiceTest {
         // Dat phong tu ngay 10 -> 12 (2 dem)
         org.mockito.Mockito.lenient().when(availabilityProperties.getInitHorizonDays()).thenReturn(365);
         checkIn = AvailabilityService.today().plusDays(10);
-        checkOut = LocalDate.now().plusDays(12);
+        checkOut = checkIn.plusDays(2);
     }
 
     // ═══════════════════════════════════════════════════════════
