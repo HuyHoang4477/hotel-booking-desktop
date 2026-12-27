@@ -24,7 +24,7 @@ knowledge = [
     },
     {
         "id": "offline", "title": "Sử dụng khi mất mạng",
-        "answer": "Giao diện desktop được đóng gói cục bộ, nhưng nghiệp vụ đặt phòng vẫn cần kết nối backend. Ứng dụng hiện chưa hỗ trợ đặt phòng ngoại tuyến. Có thể kiểm tra địa chỉ backend trong Cài đặt kết nối.",
+        "answer": "Giao diện desktop được đóng gói cục bộ, nhưng nghiệp vụ đặt phòng vẫn cần kết nối backend. Ứng dụng hiện chưa hỗ trợ đặt phòng ngoại tuyến.",
         "sources": [{"title": "Hướng dẫn LuxHotel Desktop", "path": "README.md"}],
     },
 ]

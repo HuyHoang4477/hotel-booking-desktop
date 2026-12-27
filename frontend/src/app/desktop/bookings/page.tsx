@@ -101,6 +101,14 @@ export default function MyBookingsPage() {
                                 <Link href={`/book/${booking.id}/payment`} className="btn-secondary">
                                     Chi tiết / thanh toán
                                 </Link>
+                                {(booking.status === "CONFIRMED" || booking.status === "CHECKED_IN") && (
+                                    <Link
+                                        href={`/desktop/assistant?bookingId=${booking.id}`}
+                                        className="btn-primary"
+                                    >
+                                        ✦ Lên lịch trình &amp; hỗ trợ kỳ nghỉ
+                                    </Link>
+                                )}
                                 <BookingActions booking={booking} onChange={load} />
                                 {booking.status === "CHECKED_OUT" && (
                                     <BookingReviewPanel

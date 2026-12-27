@@ -1,17 +1,13 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { bookingApi, reviewApi } from "@/lib/api/endpoints";
 import type { BookingResponse, HotelReviewsResponse, ReviewResponse } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { formatDateVi } from "@/lib/date";
 import { StarRating } from "./StarRating";
 import { BookingReviewPanel } from "./BookingReviewPanel";
-
-const dateFmt = new Intl.DateTimeFormat("vi-VN", {
-    dateStyle: "medium",
-    timeZone: "Asia/Ho_Chi_Minh",
-});
 
 export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; hotelName: string }) {
     const { user } = useAuth();
@@ -22,49 +18,85 @@ export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; h
     const [replyingId, setReplyingId] = useState<number | null>(null);
     const [replyText, setReplyText] = useState("");
     const [busy, setBusy] = useState(false);
+    const reviewsSeq = useRef(0);
+    const eligibleSeq = useRef(0);
 
-    const load = useCallback(async () => {
+    const loadReviews = useCallback(async () => {
+        const seq = ++reviewsSeq.current;
         setLoading(true);
         setError("");
         try {
             const reviewsData = await reviewApi.listByHotel(hotelId);
-            setData(reviewsData);
-            if (user?.role === "ROLE_GUEST") {
-                const [myBookings, myReviews] = await Promise.all([
-                    bookingApi.myBookings("").catch(() => [] as BookingResponse[]),
-                    reviewApi.myReviews().catch(() => [] as ReviewResponse[]),
-                ]);
-                const reviewedIds = new Set(myReviews.map((r) => r.bookingId));
-                setEligibleBookings(
-                    myBookings.filter(
-                        (b) => b.status === "CHECKED_OUT" && b.hotelName === hotelName && !reviewedIds.has(b.id),
-                    ),
-                );
-            } else {
-                setEligibleBookings([]);
+            if (seq === reviewsSeq.current) {
+                setData(reviewsData);
             }
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Không tải được đánh giá.");
+            if (seq === reviewsSeq.current) {
+                setError(err instanceof Error ? err.message : "Không tải được đánh giá.");
+            }
         } finally {
-            setLoading(false);
+            if (seq === reviewsSeq.current) {
+                setLoading(false);
+            }
         }
-    }, [hotelId, hotelName, user?.role]);
+    }, [hotelId]);
 
-    useEffect(() => { void load(); }, [load]);
+    const loadEligible = useCallback(async () => {
+        const seq = ++eligibleSeq.current;
+        if (user?.role !== "ROLE_GUEST") {
+            setEligibleBookings([]);
+            return;
+        }
+        try {
+            const [myBookings, myReviews] = await Promise.all([
+                bookingApi.myBookings("").catch(() => [] as BookingResponse[]),
+                reviewApi.myReviews().catch(() => [] as ReviewResponse[]),
+            ]);
+            if (seq !== eligibleSeq.current) return;
+            const reviewedIds = new Set(myReviews.map((r) => r.bookingId));
+            setEligibleBookings(
+                myBookings.filter(
+                    (b) => b.status === "CHECKED_OUT" && b.hotelName === hotelName && !reviewedIds.has(b.id)
+                )
+            );
+        } catch {
+            if (seq === eligibleSeq.current) setEligibleBookings([]);
+        }
+    }, [hotelName, user?.role]);
 
-    const canReply = user?.role === "ROLE_ADMIN"
-        || (user?.role === "ROLE_STAFF" && user.assignedHotelId === hotelId);
+    useEffect(() => {
+        void loadReviews();
+        return () => {
+            reviewsSeq.current += 1;
+        };
+    }, [loadReviews]);
+
+    useEffect(() => {
+        void loadEligible();
+        return () => {
+            eligibleSeq.current += 1;
+        };
+    }, [loadEligible]);
+
+    const canReply =
+        user?.role === "ROLE_ADMIN" ||
+        (user?.role === "ROLE_STAFF" && user.assignedHotelId === hotelId);
 
     async function handleReply(e: FormEvent, review: ReviewResponse) {
         e.preventDefault();
-        if (!replyText.trim()) return;
+        if (busy) return;
+        const trimmed = replyText.trim();
+        if (!trimmed) {
+            setError("Vui lòng nhập nội dung phản hồi.");
+            return;
+        }
         setBusy(true);
         setError("");
         try {
-            await reviewApi.reply(review.id, replyText.trim());
+            await reviewApi.reply(review.id, trimmed);
             setReplyingId(null);
             setReplyText("");
-            await load();
+            await loadReviews();
         } catch (err) {
             setError(err instanceof Error ? err.message : "Không thể gửi phản hồi.");
         } finally {
@@ -73,18 +105,25 @@ export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; h
     }
 
     async function handleDelete(reviewId: number) {
-        if (!window.confirm("Xóa đánh giá này?")) return;
+        if (busy || !window.confirm("Xóa đánh giá này?")) return;
         setBusy(true);
         setError("");
         try {
             await reviewApi.delete(reviewId);
-            await load();
+            if (replyingId === reviewId) {
+                setReplyingId(null);
+                setReplyText("");
+            }
+            await Promise.all([loadReviews(), loadEligible()]);
         } catch (err) {
             setError(err instanceof Error ? err.message : "Không thể xóa đánh giá.");
         } finally {
             setBusy(false);
         }
     }
+
+    const avgRating = typeof data?.averageRating === "number" && Number.isFinite(data.averageRating) ? data.averageRating : 0;
+    const ratingBreakdown = data?.ratingBreakdown ?? {};
 
     return (
         <section className="mt-14 border-t border-gray-100 pt-10" id="reviews">
@@ -109,29 +148,39 @@ export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; h
                             Bạn đã hoàn tất kỳ nghỉ tại {hotelName}!
                         </p>
                         <p className="text-xs text-gray-600">
-                            Đơn <span className="font-mono font-medium">{eligibleBookings[0].code}</span> ({eligibleBookings[0].roomTypeName}, {eligibleBookings[0].checkIn} → {eligibleBookings[0].checkOut})
+                            Đơn <span className="font-mono font-medium">{eligibleBookings[0].code}</span> (
+                            {eligibleBookings[0].roomTypeName}, {eligibleBookings[0].checkIn} →{" "}
+                            {eligibleBookings[0].checkOut})
                         </p>
                     </div>
                     <BookingReviewPanel
                         bookingId={eligibleBookings[0].id}
                         review={null}
-                        onSaved={() => { void load(); }}
+                        onSaved={() => {
+                            void loadReviews();
+                            void loadEligible();
+                        }}
                     />
                 </div>
             )}
 
-            {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+            {error && (
+                <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                    {error}
+                </p>
+            )}
 
             {loading ? (
-                <div className="h-40 skeleton rounded-2xl" />
+                <div className="h-40 skeleton rounded-2xl" aria-hidden="true" />
             ) : !data || data.totalReviews === 0 ? (
                 <div className="rounded-2xl border border-gray-100 bg-white p-10 text-center text-gray-500">
                     <p className="font-medium text-navy-900">Chưa có đánh giá nào cho khách sạn này</p>
                     <p className="mt-1 text-sm">
-                        Sau khi lễ tân xác nhận trả phòng (<span className="font-mono text-xs">CHECKED_OUT</span>), bạn có thể viết đánh giá ngay tại đây hoặc trong mục{" "}
+                        Sau khi lễ tân xác nhận trả phòng, bạn có thể viết đánh giá ngay tại đây hoặc trong mục{" "}
                         <Link href="/desktop/bookings" className="font-medium text-[#315b49] hover:underline">
                             Đặt phòng của tôi
-                        </Link>.
+                        </Link>
+                        .
                     </p>
                 </div>
             ) : (
@@ -139,15 +188,15 @@ export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; h
                     {/* Summary & Breakdown */}
                     <div className="card-static p-6 self-start">
                         <div className="flex items-center gap-4">
-                            <div className="text-4xl font-bold text-navy-900">{data.averageRating.toFixed(1)}</div>
+                            <div className="text-4xl font-bold text-navy-900">{avgRating.toFixed(1)}</div>
                             <div>
-                                <StarRating value={data.averageRating} size="md" />
+                                <StarRating value={avgRating} size="md" />
                                 <p className="mt-1 text-xs text-gray-500">{data.totalReviews} đánh giá xác thực</p>
                             </div>
                         </div>
                         <div className="mt-5 space-y-2">
                             {[5, 4, 3, 2, 1].map((star) => {
-                                const count = data.ratingBreakdown[String(star)] ?? 0;
+                                const count = ratingBreakdown[String(star)] ?? 0;
                                 const pct = data.totalReviews > 0 ? Math.round((count / data.totalReviews) * 100) : 0;
                                 return (
                                     <div key={star} className="flex items-center gap-2 text-xs text-gray-600">
@@ -172,7 +221,7 @@ export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; h
                                         <div>
                                             <p className="font-semibold text-navy-900">{review.guestName}</p>
                                             <p className="text-xs text-gray-500">
-                                                Phòng {review.roomTypeName} · {dateFmt.format(new Date(review.createdAt))}
+                                                Phòng {review.roomTypeName} · {formatDateVi(review.createdAt)}
                                             </p>
                                         </div>
                                         <div className="flex items-center gap-2">
@@ -182,13 +231,16 @@ export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; h
                                     </div>
 
                                     {review.comment && (
-                                        <p className="text-sm leading-relaxed text-gray-700 whitespace-pre-line">{review.comment}</p>
+                                        <p className="text-sm leading-relaxed text-gray-700 whitespace-pre-line">
+                                            {review.comment}
+                                        </p>
                                     )}
 
                                     {review.hotelReply && (
                                         <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5 text-sm">
                                             <p className="text-xs font-semibold text-[#1f4b38]">
-                                                Phản hồi từ khách sạn{review.repliedByName ? ` · ${review.repliedByName}` : ""}
+                                                Phản hồi từ khách sạn
+                                                {review.repliedByName ? ` · ${review.repliedByName}` : ""}
                                             </p>
                                             <p className="mt-1 text-gray-700 whitespace-pre-line">{review.hotelReply}</p>
                                         </div>
@@ -202,6 +254,7 @@ export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; h
                                                     className="btn-ghost btn-sm text-xs"
                                                     disabled={busy}
                                                     onClick={() => {
+                                                        setError("");
                                                         setReplyingId(replyingId === review.id ? null : review.id);
                                                         setReplyText(review.hotelReply ?? "");
                                                     }}
@@ -225,6 +278,7 @@ export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; h
                                     {replyingId === review.id && (
                                         <form onSubmit={(e) => void handleReply(e, review)} className="space-y-2 pt-2">
                                             <textarea
+                                                aria-label="Nội dung phản hồi của khách sạn"
                                                 className="input min-h-[72px] text-sm"
                                                 maxLength={1000}
                                                 required
@@ -236,7 +290,12 @@ export function HotelReviewsSection({ hotelId, hotelName }: { hotelId: number; h
                                                 <button type="submit" className="btn-primary btn-sm" disabled={busy}>
                                                     {busy ? "Đang gửi…" : "Lưu phản hồi"}
                                                 </button>
-                                                <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setReplyingId(null)}>
+                                                <button
+                                                    type="button"
+                                                    className="btn-ghost btn-sm"
+                                                    disabled={busy}
+                                                    onClick={() => setReplyingId(null)}
+                                                >
                                                     Hủy
                                                 </button>
                                             </div>

@@ -19,8 +19,7 @@ function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file
 function writeJson(file, value) { fs.mkdirSync(path.dirname(file), { recursive: true }); const temp = file + ".tmp"; fs.writeFileSync(temp, JSON.stringify(value, null, 2)); fs.renameSync(temp, file); }
 function loadConfig() {
   const defaults = readJson(path.join(app.getAppPath(), "desktop.config.json"), { backendUrl: "http://localhost:8080" });
-  const saved = readJson(userFile("settings.json"), {});
-  return { backendUrl: validateBackendUrl(process.env.HOTEL_API_URL || saved.backendUrl || defaults.backendUrl) };
+  return { backendUrl: validateBackendUrl(process.env.HOTEL_API_URL || defaults.backendUrl) };
 }
 function assertSender(event) {
   if (!window || event.sender !== window.webContents || !event.senderFrame || event.senderFrame !== window.webContents.mainFrame ||
@@ -99,7 +98,6 @@ function setMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: "Ứng dụng", submenu: [
       { label: "Trang chủ", accelerator: "Alt+Home", click: () => navigate("/") },
-      { label: "Kết nối máy chủ", click: () => navigate("/desktop/settings") },
       { type: "separator" }, { role: "quit", label: "Thoát" }] },
     { label: "Chỉnh sửa", submenu: [{ role: "undo", label: "Hoàn tác" }, { role: "redo", label: "Làm lại" }, { type: "separator" },
       { role: "cut", label: "Cắt" }, { role: "copy", label: "Sao chép" }, { role: "paste", label: "Dán" }, { role: "selectAll", label: "Chọn tất cả" }] },
@@ -117,16 +115,6 @@ function setMenu() {
 }
 function registerIpc() {
   ipcMain.handle("desktop:info", (event) => { assertSender(event); return { version: app.getVersion(), backendUrl: config.backendUrl, platform: process.platform }; });
-  ipcMain.handle("desktop:save-backend", async (event, value) => {
-    assertSender(event); const backendUrl = validateBackendUrl(value);
-    if (backendUrl !== config.backendUrl) {
-      const cookies = await window.webContents.session.cookies.get({ url: origin });
-      await Promise.all(cookies.filter(cookie => ["hbs_access_token", "hbs_refresh_token"].includes(cookie.name))
-        .map(cookie => window.webContents.session.cookies.remove(origin, cookie.name)));
-    }
-    writeJson(userFile("settings.json"), { backendUrl }); return { restartRequired: backendUrl !== config.backendUrl };
-  });
-  ipcMain.handle("desktop:restart", (event) => { assertSender(event); app.relaunch(); app.quit(); });
   ipcMain.handle("desktop:payment", async (event, url) => { assertSender(event); await openPayment(url); });
   ipcMain.handle("desktop:print", (event) => {
     assertSender(event);

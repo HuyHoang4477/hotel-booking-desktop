@@ -1,12 +1,16 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { authApi } from "@/lib/api/endpoints";
-import { errorResponse } from "@/lib/api/route-helpers";
+import { errorResponse, noStoreJson, readJsonObject } from "@/lib/api/route-helpers";
+import type { RegisterRequest } from "@/lib/api/types";
 
 export async function POST(request: NextRequest) {
+    const body = await readJsonObject(request);
+    if (!body) {
+        return noStoreJson({ message: "Dữ liệu đăng ký không hợp lệ" }, 400);
+    }
     try {
-        const body = await request.json();
-        const data = await authApi.register(body);
-        return NextResponse.json(data, { status: 201 });
+        const data = await authApi.register(body as unknown as RegisterRequest);
+        return noStoreJson(data, 201);
     } catch (err) {
         return errorResponse(err);
     }

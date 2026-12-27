@@ -32,7 +32,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <ToastContext.Provider value={{ toast }}>
             {children}
             {/* Toast container */}
-            <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-3">
+            <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-3" aria-live="polite" aria-atomic="false">
                 {toasts.map((t) => (
                     <ToastMessage key={t.id} item={t} onClose={removeToast} />
                 ))}
@@ -61,13 +61,18 @@ function ToastMessage({ item, onClose }: { item: ToastItem; onClose: (id: number
 
     return (
         <div
+            role={item.type === "error" ? "alert" : "status"}
             className={`animate-slide-down flex items-center gap-3 rounded-xl border-l-4 px-5 py-3.5 shadow-glass ${colors[item.type]}`}
         >
-            <span className="text-lg font-bold">{icons[item.type]}</span>
+            <span className="text-lg font-bold" aria-hidden="true">
+                {icons[item.type]}
+            </span>
             <p className="text-sm font-medium">{item.message}</p>
             <button
+                type="button"
+                aria-label="Đóng thông báo"
                 onClick={() => onClose(item.id)}
-                className="ml-4 text-lg opacity-50 hover:opacity-100 transition-opacity"
+                className="ml-4 text-lg opacity-60 hover:opacity-100 transition-opacity"
             >
                 ×
             </button>

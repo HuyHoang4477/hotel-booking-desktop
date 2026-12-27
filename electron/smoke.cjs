@@ -96,9 +96,8 @@ async function runSmoke(window, origin) {
   assert.ok(reportPdf.length > 1000);
   report.reportPdfBytes = reportPdf.length;
 
-  await window.loadURL(origin+"/desktop/settings");
-  await waitFor("document.querySelector('#backend-url')?.value.length > 0");
-  report.settings=await evaluate("({backend:document.querySelector('#backend-url').value})");
+  await window.loadURL(origin+"/");
+  await waitFor("!!document.querySelector('.desktop-content h1')?.textContent");
   const pdf=await window.webContents.printToPDF({pageSize:"A4"});
   report.pdfBytes=pdf.length;assert.ok(pdf.length>1000);
   await evaluate("fetch('/api/auth/logout',{method:'POST'})");

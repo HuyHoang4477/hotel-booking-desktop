@@ -103,7 +103,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
 
 function reportApiError(status: number, message?: unknown, fields?: FieldError[]) {
     const error = new ApiError(status, apiErrorMessage(status, message), fields);
-    if (typeof window !== "undefined" && status !== 401) {
+    if (typeof window !== "undefined" && status >= 500) {
         window.dispatchEvent(new CustomEvent("desktop:api-error", {
             detail: { message: error.message, status },
         }));

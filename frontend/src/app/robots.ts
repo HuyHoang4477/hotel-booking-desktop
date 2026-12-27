@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
             {
                 userAgent: "*",
                 allow: ["/", "/hotels", "/search"],
-                disallow: ["/admin", "/staff", "/api", "/desktop/settings", "/desktop/profile", "/desktop/bookings"],
+                disallow: ["/admin", "/staff", "/api", "/desktop/profile", "/desktop/bookings"],
             },
         ],
         sitemap: "/sitemap.xml",

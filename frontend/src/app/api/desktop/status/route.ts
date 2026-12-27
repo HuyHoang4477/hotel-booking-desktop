@@ -5,11 +5,26 @@ import type { BackendConnection } from "@/lib/api/connection";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-    const options = { cache: "no-store", signal: AbortSignal.timeout(7000), redirect: "error" } as const;
     try {
-        let response = await fetch(API_BASE_URL + "/actuator/health/readiness", options);
+        let response = await fetch(API_BASE_URL + "/actuator/health/readiness", {
+            cache: "no-store",
+            signal: AbortSignal.timeout(5000),
+            redirect: "error",
+        });
         if (response.status === 404) {
-            response = await fetch(API_BASE_URL + "/api/hotels", options);
+            response = await fetch(API_BASE_URL + "/api/hotels", {
+                method: "HEAD",
+                cache: "no-store",
+                signal: AbortSignal.timeout(5000),
+                redirect: "error",
+            });
+            if (response.status === 405) {
+                response = await fetch(API_BASE_URL + "/api/hotels", {
+                    cache: "no-store",
+                    signal: AbortSignal.timeout(5000),
+                    redirect: "error",
+                });
+            }
         }
         return connection(response.ok ? "online" : "unavailable");
     } catch {
@@ -18,8 +33,11 @@ export async function GET() {
 }
 
 function connection(state: BackendConnection) {
-    return NextResponse.json({ state, connected: state === "online" }, {
-        status: state === "online" ? 200 : 503,
-        headers: { "Cache-Control": "no-store" },
-    });
+    return NextResponse.json(
+        { state, connected: state === "online" },
+        {
+            status: state === "online" ? 200 : 503,
+            headers: { "Cache-Control": "no-store" },
+        }
+    );
 }

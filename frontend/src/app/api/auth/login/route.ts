@@ -1,20 +1,24 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { authApi } from "@/lib/api/endpoints";
 import { setAuthCookies } from "@/lib/auth/cookies";
-import { errorResponse } from "@/lib/api/route-helpers";
+import { errorResponse, noStoreJson, readJsonObject } from "@/lib/api/route-helpers";
+import type { LoginRequest } from "@/lib/api/types";
 
 export async function POST(request: NextRequest) {
+    const body = await readJsonObject(request);
+    if (!body) {
+        return noStoreJson({ message: "Dữ liệu yêu cầu không hợp lệ" }, 400);
+    }
     try {
-        const body = await request.json();
-        const data = await authApi.login(body);
-
+        const data = await authApi.login(body as unknown as LoginRequest);
         await setAuthCookies(data.accessToken, data.refreshToken);
 
-        return NextResponse.json({
+        return noStoreJson({
             userId: data.userId,
             email: data.email,
             role: data.role,
             fullName: data.fullName,
+            assignedHotelId: data.assignedHotelId,
         });
     } catch (err) {
         return errorResponse(err);

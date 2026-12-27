@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface CountdownTimerProps {
     expiresAt: string; // ISO instant
@@ -8,28 +8,42 @@ interface CountdownTimerProps {
     className?: string;
 }
 
+function secondsUntil(expiresAt: string): number {
+    const target = Date.parse(expiresAt);
+    if (Number.isNaN(target)) return 0;
+    return Math.max(0, Math.floor((target - Date.now()) / 1000));
+}
+
 export function CountdownTimer({ expiresAt, onExpired, className = "" }: CountdownTimerProps) {
-    const [remainingSeconds, setRemainingSeconds] = useState(() => {
-        return Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
-    });
+    const [remainingSeconds, setRemainingSeconds] = useState(() => secondsUntil(expiresAt));
+    const expiredNotified = useRef(false);
+    const onExpiredRef = useRef(onExpired);
+    onExpiredRef.current = onExpired;
 
     useEffect(() => {
-        if (remainingSeconds <= 0) {
-            onExpired?.();
+        expiredNotified.current = false;
+        const initial = secondsUntil(expiresAt);
+        setRemainingSeconds(initial);
+        if (initial <= 0) {
+            expiredNotified.current = true;
+            onExpiredRef.current?.();
             return;
         }
 
         const timer = setInterval(() => {
-            const remaining = Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
+            const remaining = secondsUntil(expiresAt);
             setRemainingSeconds(remaining);
             if (remaining <= 0) {
                 clearInterval(timer);
-                onExpired?.();
+                if (!expiredNotified.current) {
+                    expiredNotified.current = true;
+                    onExpiredRef.current?.();
+                }
             }
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [expiresAt, onExpired, remainingSeconds]);
+    }, [expiresAt]);
 
     const minutes = Math.floor(remainingSeconds / 60);
     const seconds = remainingSeconds % 60;
@@ -40,7 +54,7 @@ export function CountdownTimer({ expiresAt, onExpired, className = "" }: Countdo
     }
 
     return (
-        <div className={`flex items-center gap-2 ${className}`}>
+        <div className={`flex items-center gap-2 ${className}`} role="timer" aria-live="off">
             <div className={`flex items-center gap-1 font-mono text-lg font-bold ${isUrgent ? "text-danger-600" : "text-navy-800"}`}>
                 <span className={`rounded-lg px-2 py-1 ${isUrgent ? "bg-danger-50" : "bg-navy-50"}`}>
                     {String(minutes).padStart(2, "0")}

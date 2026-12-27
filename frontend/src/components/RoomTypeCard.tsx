@@ -1,30 +1,55 @@
+"use client";
+
 import Image from "next/image";
-import type { AvailabilitySearchResponse } from "@/lib/api/types";
 import Link from "next/link";
+import type { AvailabilitySearchResponse } from "@/lib/api/types";
+
+const vndFormatter = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 
 function formatPrice(price: number | string | null | undefined) {
     const numericValue = Number(price ?? 0);
     if (!Number.isFinite(numericValue)) {
         return "0 ₫";
     }
-    return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(numericValue);
+    return vndFormatter.format(numericValue);
 }
 
 interface RoomTypeCardProps {
     room: AvailabilitySearchResponse;
     checkIn: string;
     checkOut: string;
+    guests?: number;
+    onPreview?: (room: AvailabilitySearchResponse) => void;
 }
 
-export function RoomTypeCard({ room, checkIn, checkOut }: RoomTypeCardProps) {
-    const bookUrl = `/book?roomTypeId=${room.roomTypeId}&checkIn=${checkIn}&checkOut=${checkOut}&guestCount=${room.standardOccupancy}`;
+export function RoomTypeCard({ room, checkIn, checkOut, guests, onPreview }: RoomTypeCardProps) {
+    const requestedGuests =
+        typeof guests === "number" && Number.isFinite(guests) && guests > 0
+            ? Math.min(Math.trunc(guests), room.maxOccupancy)
+            : room.standardOccupancy;
+    const params = new URLSearchParams({
+        roomTypeId: String(room.roomTypeId),
+        checkIn,
+        checkOut,
+        guestCount: String(requestedGuests),
+    });
+    const bookUrl = `/book?${params.toString()}`;
 
     return (
         <div className="card overflow-hidden flex flex-col group transition-all duration-300 hover:shadow-xl hover:-translate-y-1">
-            {/* Room Image */}
-            <div className="relative h-48 w-full overflow-hidden bg-navy-900">
+            {/* Room Image (clickable to preview details) */}
+            <button
+                type="button"
+                onClick={() => onPreview?.(room)}
+                disabled={!onPreview}
+                aria-label={`Xem chi tiết phòng ${room.roomTypeName}`}
+                className={`relative h-48 w-full overflow-hidden bg-navy-900 text-left focus:outline-none ${onPreview ? "cursor-pointer" : "cursor-default"}`}
+            >
                 {room.imageUrl ? (
-                    <Image unoptimized width={960} height={640}
+                    <Image
+                        unoptimized
+                        width={960}
+                        height={640}
                         src={room.imageUrl}
                         alt={room.roomTypeName}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -32,12 +57,29 @@ export function RoomTypeCard({ room, checkIn, checkOut }: RoomTypeCardProps) {
                     />
                 ) : (
                     <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-navy-800 to-navy-700">
-                        <svg className="h-10 w-10 text-brand-400 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                        <svg
+                            className="h-10 w-10 text-brand-400 opacity-50"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            aria-hidden="true"
+                        >
+                            <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={1.5}
+                                d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
+                            />
                         </svg>
                     </div>
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+
+                {onPreview && (
+                    <div className="absolute top-3 left-3 rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-[#1f4b38] opacity-0 shadow-sm backdrop-blur-sm transition-opacity group-hover:opacity-100">
+                        Xem chi tiết phòng
+                    </div>
+                )}
 
                 <div className="absolute top-3 right-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
                     {room.standardOccupancy}–{room.maxOccupancy} khách
@@ -49,7 +91,7 @@ export function RoomTypeCard({ room, checkIn, checkOut }: RoomTypeCardProps) {
                     </h3>
                     <p className="text-xs text-navy-200 line-clamp-1">{room.hotelName}</p>
                 </div>
-            </div>
+            </button>
 
             {/* Body */}
             <div className="flex flex-1 flex-col justify-between p-5">
@@ -66,20 +108,35 @@ export function RoomTypeCard({ room, checkIn, checkOut }: RoomTypeCardProps) {
                     </div>
                     <div className="rounded-xl bg-gray-50 px-2 py-2">
                         <p className="text-[11px] text-gray-500">Còn trống</p>
-                        <p className={`mt-0.5 font-bold text-xs sm:text-sm ${room.availableRooms <= 2 ? "text-danger-600" : "text-success-600"}`}>
+                        <p
+                            className={`mt-0.5 font-bold text-xs sm:text-sm ${
+                                room.availableRooms <= 2 ? "text-danger-600" : "text-success-600"
+                            }`}
+                        >
                             {room.availableRooms} phòng
                         </p>
                     </div>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
                     <div>
                         <p className="text-xs text-gray-500">Tổng cộng ({room.nights} đêm)</p>
                         <p className="text-lg font-bold text-navy-900">{formatPrice(room.totalPrice)}</p>
                     </div>
-                    <Link href={bookUrl} className="btn-primary">
-                        Đặt ngay
-                    </Link>
+                    <div className="flex items-center gap-2">
+                        {onPreview && (
+                            <button
+                                type="button"
+                                onClick={() => onPreview(room)}
+                                className="btn-secondary px-3.5 py-2 text-sm"
+                            >
+                                Chi tiết
+                            </button>
+                        )}
+                        <Link href={bookUrl} className="btn-primary">
+                            Đặt ngay
+                        </Link>
+                    </div>
                 </div>
             </div>
         </div>

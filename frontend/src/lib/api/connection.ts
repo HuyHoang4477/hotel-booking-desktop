@@ -1,6 +1,6 @@
 export type BackendConnection = "checking" | "online" | "offline" | "unavailable";
 
-export const OFFLINE_MESSAGE = "Không kết nối được máy chủ. Kiểm tra mạng hoặc địa chỉ trong Cài đặt kết nối.";
+export const OFFLINE_MESSAGE = "Không kết nối được máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.";
 export const UNAVAILABLE_MESSAGE = "Máy chủ đang bận hoặc chưa sẵn sàng. Vui lòng thử lại sau.";
 export const TIMEOUT_MESSAGE = "Máy chủ phản hồi quá chậm. Hãy tải lại dữ liệu trước khi gửi lại thao tác vừa rồi.";
 

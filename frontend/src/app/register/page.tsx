@@ -24,19 +24,31 @@ export default function RegisterPage() {
         e.preventDefault();
         setError("");
         setFieldErrors({});
+        const trimmedName = fullName.trim();
+        const trimmedEmail = email.trim();
+        const trimmedPhone = phone.trim();
+        if (!trimmedName) {
+            setFieldErrors({ fullName: "Họ tên không được để trống" });
+            return;
+        }
         setLoading(true);
 
         try {
             const res = await fetch("/api/auth/register", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ fullName, email, password, phone: phone || undefined }),
+                body: JSON.stringify({
+                    fullName: trimmedName,
+                    email: trimmedEmail,
+                    password,
+                    phone: trimmedPhone || undefined,
+                }),
             });
 
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
 
             if (!res.ok) {
-                if (data.fieldErrors) {
+                if (Array.isArray(data.fieldErrors)) {
                     const errs: FieldErrors = {};
                     data.fieldErrors.forEach((fe: { field: string; message: string }) => {
                         errs[fe.field] = fe.message;
@@ -47,7 +59,7 @@ export default function RegisterPage() {
                 return;
             }
 
-            router.push(`/verify-otp?email=${encodeURIComponent(email)}`);
+            router.push(`/verify-otp?email=${encodeURIComponent(trimmedEmail)}`);
         } catch {
             setError("Không thể kết nối đến server");
         } finally {
@@ -61,7 +73,7 @@ export default function RegisterPage() {
                 {/* Header */}
                 <div className="text-center">
                     <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-600 shadow-glow">
-                        <svg className="h-7 w-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg className="h-7 w-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
                         </svg>
                     </div>
@@ -72,7 +84,7 @@ export default function RegisterPage() {
                 {/* Form */}
                 <form onSubmit={handleSubmit} className="mt-8 space-y-5">
                     {error && (
-                        <div className="animate-scale-in rounded-xl border border-danger-500/20 bg-danger-50 px-4 py-3 text-sm text-danger-600">
+                        <div role="alert" className="animate-scale-in rounded-xl border border-danger-500/20 bg-danger-50 px-4 py-3 text-sm text-danger-600">
                             {error}
                         </div>
                     )}
@@ -82,6 +94,8 @@ export default function RegisterPage() {
                         <input
                             id="fullName"
                             type="text"
+                            autoComplete="name"
+                            maxLength={150}
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
                             className={`input ${fieldErrors.fullName ? "input-error" : ""}`}
@@ -97,6 +111,8 @@ export default function RegisterPage() {
                         <input
                             id="email"
                             type="email"
+                            autoComplete="email"
+                            maxLength={150}
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             className={`input ${fieldErrors.email ? "input-error" : ""}`}
@@ -111,6 +127,8 @@ export default function RegisterPage() {
                         <input
                             id="password"
                             type="password"
+                            autoComplete="new-password"
+                            maxLength={100}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             className={`input ${fieldErrors.password ? "input-error" : ""}`}
@@ -128,6 +146,8 @@ export default function RegisterPage() {
                         <input
                             id="phone"
                             type="tel"
+                            autoComplete="tel"
+                            maxLength={20}
                             value={phone}
                             onChange={(e) => setPhone(e.target.value)}
                             className={`input ${fieldErrors.phone ? "input-error" : ""}`}
@@ -137,7 +157,7 @@ export default function RegisterPage() {
                     </div>
 
                     <button type="submit" disabled={loading} className="btn-primary btn-lg w-full">
-                        {loading ? <LoadingSpinner size="sm" /> : "Đăng ký"}
+                        {loading ? <LoadingSpinner size="sm" label="Đang đăng ký..." /> : "Đăng ký"}
                     </button>
                 </form>
 

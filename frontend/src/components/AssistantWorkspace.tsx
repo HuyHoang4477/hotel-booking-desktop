@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useAuth, type SessionUser } from "@/lib/auth/AuthContext";
 import { sessionFetch } from "@/lib/auth/session-fetch";
 import type { AiAction, AiResult, SearchFilters } from "@/lib/ai/types";
+import { addHotelDays, getHotelToday, isValidIsoDate } from "@/lib/date";
 import { AssistantResult } from "./AssistantResult";
 
 type Mode = "chat" | "search" | "faq" | "staff" | "reports";
@@ -12,8 +13,7 @@ type Message = { role: "user" | "assistant"; text?: string; result?: AiResult };
 type Hotel = { id: number; name: string; active: boolean };
 const FILTER_KEYS = ["location", "hotelId", "checkIn", "checkOut", "guests", "rooms", "maxPricePerNight", "maxTotalPrice"];
 function today() {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-  return ["year", "month", "day"].map(type => parts.find(item => item.type === type)?.value).join("-");
+  return getHotelToday();
 }
 function filterState(state?: Record<string, unknown>): SearchFilters {
   return Object.fromEntries(Object.entries(state || {}).filter(([key]) => FILTER_KEYS.includes(key))) as SearchFilters;
@@ -34,29 +34,97 @@ function AssistantWorkspaceInner() {
   const rawHotelId = searchParams.get("hotelId");
   const initialHotelId = rawHotelId && /^\d+$/.test(rawHotelId) ? Number(rawHotelId) : null;
   const initialHotelName = searchParams.get("hotelName")?.trim() || "";
+  const rawBookingId = searchParams.get("bookingId");
+  const initialBookingId = rawBookingId && /^\d+$/.test(rawBookingId) ? Number(rawBookingId) : null;
   if (loading) return <div className="ai-workspace" role="status">Đang tải phiên làm việc…</div>;
   // A new identity gets a fresh, in-memory conversation. Private reports never persist across accounts.
   return <Workspace
-    key={(user?.userId ?? "public") + ":" + (user?.role ?? "") + ":" + (user?.assignedHotelId ?? "") + ":" + (initialHotelId ?? "")}
+    key={(user?.userId ?? "public") + ":" + (user?.role ?? "") + ":" + (user?.assignedHotelId ?? "") + ":" + (initialHotelId ?? "") + ":" + (initialBookingId ?? "")}
     user={user}
     initialHotelId={initialHotelId}
     initialHotelName={initialHotelName}
+    initialBookingId={initialBookingId}
   />;
 }
-function Workspace({ user, initialHotelId, initialHotelName }: {
-  user: SessionUser | null; initialHotelId: number | null; initialHotelName: string;
+type FocusedBooking = {
+  id: number; code: string; hotelName: string; roomTypeName: string;
+  checkIn: string; checkOut: string; guestCount: number; status: string; totalPrice?: number;
+};
+type ConversationThread = {
+  id: string;
+  title: string;
+  scope: "general" | "hotel" | "booking";
+  hotelId?: number | null;
+  hotelName?: string;
+  bookingId?: number | null;
+  focusedBooking?: FocusedBooking | null;
+  updatedAt: string;
+  messages: Message[];
+  context: Record<string, unknown>;
+  selected: number[];
+  searchState: SearchFilters;
+};
+function newThreadId() {
+  return `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+function threadTitle(messages: Message[], booking: FocusedBooking | null, hotel: { id: number; name: string } | null) {
+  if (booking) return `Đơn #${booking.code} · ${booking.hotelName}`;
+  const firstUser = messages.find(m => m.role === "user" && m.text)?.text?.trim();
+  if (firstUser) return firstUser.length > 56 ? firstUser.slice(0, 55) + "…" : firstUser;
+  if (hotel) return `Tư vấn: ${hotel.name}`;
+  return "Cuộc trò chuyện mới";
+}
+function formatThreadTime(iso: string) {
+  try {
+    const d = new Date(iso);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    return sameDay
+      ? d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+function loadThreads(key: string): ConversationThread[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((t): t is ConversationThread => Boolean(t && typeof t.id === "string" && Array.isArray(t.messages)))
+      .slice(0, 25);
+  } catch {
+    return [];
+  }
+}
+function saveThreads(key: string, list: ConversationThread[]) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(list.slice(0, 25)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+function Workspace({ user, initialHotelId, initialHotelName, initialBookingId }: {
+  user: SessionUser | null; initialHotelId: number | null; initialHotelName: string; initialBookingId: number | null;
 }) {
+  const identityKey = `${user?.userId ?? "public"}:${user?.role ?? ""}:${user?.assignedHotelId ?? ""}`;
+  const historyKey = `luxhotel:ai-history:${identityKey}`;
   const initialContext: Record<string, unknown> = initialHotelId
     ? { hotelId: initialHotelId, ...(initialHotelName ? { location: initialHotelName } : {}) }
     : {};
   const [mode, setMode] = useState<Mode>("chat");
   const [promptsOpen, setPromptsOpen] = useState(true);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [threads, setThreads] = useState<ConversationThread[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string>(() => newThreadId());
   const [messages, setMessages] = useState<Message[]>([]);
   const [message, setMessage] = useState("");
   const [context, setContext] = useState<Record<string, unknown>>(initialContext);
   const [focusedHotel, setFocusedHotel] = useState<{ id: number; name: string } | null>(
     initialHotelId ? { id: initialHotelId, name: initialHotelName || `Khách sạn #${initialHotelId}` } : null
   );
+  const [focusedBooking, setFocusedBooking] = useState<FocusedBooking | null>(null);
   const [result, setResult] = useState<AiResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -74,8 +142,110 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
   const activeRequest = useRef<AbortController | null>(null);
   const operationPending = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const hydratedRef = useRef(false);
+  const autoTripSentRef = useRef(false);
   const staffAccess = user?.role === "ROLE_STAFF" || user?.role === "ROLE_ADMIN";
   const adminAccess = user?.role === "ROLE_ADMIN";
+
+  function openThread(thread: ConversationThread) {
+    activeRequest.current?.abort();
+    setBusy(false);
+    setError("");
+    setActiveThreadId(thread.id);
+    setMessages(thread.messages);
+    setContext(thread.context || {});
+    setSelected(thread.selected || []);
+    setSearchState(thread.searchState || {});
+    setFocusedBooking(thread.focusedBooking || null);
+    setFocusedHotel(thread.hotelId ? { id: thread.hotelId, name: thread.hotelName || `Khách sạn #${thread.hotelId}` } : null);
+    setResult(null);
+  }
+
+  function startNewChat() {
+    activeRequest.current?.abort();
+    setBusy(false);
+    setError("");
+    setActiveThreadId(newThreadId());
+    setMessages([]);
+    setContext({});
+    setFocusedHotel(null);
+    setFocusedBooking(null);
+    setSelected([]);
+    setSearchState({});
+    setResult(null);
+    setPromptsOpen(true);
+  }
+
+  function deleteThread(threadId: string) {
+    setThreads(prev => {
+      const next = prev.filter(t => t.id !== threadId);
+      saveThreads(historyKey, next);
+      if (threadId === activeThreadId) {
+        if (next.length > 0) {
+          openThread(next[0]);
+        } else {
+          startNewChat();
+        }
+      }
+      return next;
+    });
+  }
+
+  function clearAllThreads() {
+    setThreads([]);
+    try { window.localStorage.removeItem(historyKey); } catch { /* ignore */ }
+    startNewChat();
+  }
+
+  useEffect(() => {
+    const saved = loadThreads(historyKey);
+    setThreads(saved);
+    let matched: ConversationThread | undefined;
+    if (initialBookingId) {
+      matched = saved.find(t => t.bookingId === initialBookingId);
+    } else if (initialHotelId) {
+      matched = saved.find(t => t.hotelId === initialHotelId && !t.bookingId);
+    } else {
+      matched = saved[0];
+    }
+    if (matched) {
+      setActiveThreadId(matched.id);
+      setMessages(matched.messages);
+      setContext(prev => ({ ...matched.context, ...prev }));
+      setSelected(matched.selected || []);
+      setSearchState(matched.searchState || {});
+      if (matched.focusedBooking) setFocusedBooking(matched.focusedBooking);
+      if (matched.hotelId && !initialHotelId) {
+        setFocusedHotel({ id: matched.hotelId, name: matched.hotelName || `Khách sạn #${matched.hotelId}` });
+      }
+    }
+    hydratedRef.current = true;
+  }, [historyKey, initialBookingId, initialHotelId]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || messages.length === 0) return;
+    const scope: ConversationThread["scope"] = focusedBooking ? "booking" : focusedHotel ? "hotel" : "general";
+    const entry: ConversationThread = {
+      id: activeThreadId,
+      title: threadTitle(messages, focusedBooking, focusedHotel),
+      scope,
+      hotelId: focusedHotel?.id ?? null,
+      hotelName: focusedHotel?.name,
+      bookingId: focusedBooking?.id ?? null,
+      focusedBooking,
+      updatedAt: new Date().toISOString(),
+      messages: messages.slice(-40),
+      context,
+      selected,
+      searchState,
+    };
+    setThreads(prev => {
+      const next = [entry, ...prev.filter(t => t.id !== activeThreadId)].slice(0, 25);
+      saveThreads(historyKey, next);
+      return next;
+    });
+  }, [historyKey, activeThreadId, messages, context, selected, searchState, focusedBooking, focusedHotel]);
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy]);
@@ -103,8 +273,35 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
         }
       }
     }).catch(() => {});
+    if (initialBookingId) {
+      void sessionFetch(`/api/backend/bookings/${initialBookingId}`, { cache: "no-store", signal: controller.signal })
+        .then(async response => {
+          if (!response.ok) return;
+          const b = await response.json();
+          if (b && typeof b.id === "number" && typeof b.hotelName === "string") {
+            const summary: FocusedBooking = {
+              id: b.id, code: String(b.code || ""), hotelName: b.hotelName,
+              roomTypeName: String(b.roomTypeName || ""), checkIn: String(b.checkIn || ""),
+              checkOut: String(b.checkOut || ""), guestCount: Number(b.guestCount || 2),
+              status: String(b.status || ""),
+              ...(typeof b.totalPrice === "number" ? { totalPrice: b.totalPrice } : {}),
+            };
+            setFocusedBooking(summary);
+            setContext(prev => ({ ...prev, booking: summary }));
+            // Automatically propose a post-booking itinerary on first open if this booking has no saved thread yet
+            const savedList = loadThreads(historyKey);
+            const hasSaved = savedList.some(t => t.bookingId === summary.id && t.messages.length > 0);
+            if (!hasSaved && !autoTripSentRef.current) {
+              autoTripSentRef.current = true;
+              const autoMsg = `Chuyến đi của tôi tại ${summary.hotelName} (${summary.roomTypeName}, ${summary.checkIn} đến ${summary.checkOut}, ${summary.guestCount} khách) đã được xác nhận. Hãy tóm tắt đặt phòng và tự động đề xuất lịch trình từng ngày (Ngày 1 check-in/tham quan/ăn tối, Ngày 2 ăn sáng/tham quan gần khách sạn/check-out), các địa điểm ăn uống phù hợp ngân sách và thời gian di chuyển ước tính.`;
+              void run("chat", { message: autoMsg, context: { booking: summary } }, `✦ Your trip is confirmed! Đề xuất lịch trình cho đơn #${summary.code}`);
+            }
+          }
+        }).catch(() => {});
+    }
     return () => { controller.abort(); activeRequest.current?.abort(); };
-  }, [initialHotelId, initialHotelName]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialHotelId, initialHotelName, initialBookingId, historyKey]);
   async function run(action: AiAction, body: unknown, chatLabel?: string) {
     if (operationPending.current) return;
     operationPending.current = true; setBusy(true); setError("");
@@ -178,6 +375,10 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
   }
   function submitSearch(event: FormEvent) {
     event.preventDefault();
+    if (!isValidIsoDate(form.checkIn) || !isValidIsoDate(form.checkOut) || form.checkOut <= form.checkIn) {
+      setError("Ngày trả phòng phải sau ngày nhận phòng ít nhất 1 đêm.");
+      return;
+    }
     const filters: SearchFilters = { location: form.location.trim(), checkIn: form.checkIn, checkOut: form.checkOut, guests: Number(form.guests), rooms: Number(form.rooms) };
     if (form.maxPricePerNight !== "") filters.maxPricePerNight = Number(form.maxPricePerNight);
     if (form.maxTotalPrice !== "") filters.maxTotalPrice = Number(form.maxTotalPrice);
@@ -191,6 +392,10 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
   }
   function submitReport(event: FormEvent) {
     event.preventDefault();
+    if (reportForm.metric === "occupancy" && !reportForm.hotelId) {
+      setError("Vui lòng chọn khách sạn để xem báo cáo công suất.");
+      return;
+    }
     const body = reportForm.metric === "occupancy" ? {
       metric: "occupancy", hotelId: Number(reportForm.hotelId), from: reportForm.from, to: reportForm.to, groupBy: reportForm.groupBy,
       ...(comparePeriods ? { compareFrom: reportForm.compareFrom, compareTo: reportForm.compareTo } : {}),
@@ -205,25 +410,41 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
     <label>Ưu tiên <select value={preference} onChange={event => setPreference(event.target.value)}><option value="price">Tổng giá thấp</option><option value="capacity">Sức chứa lớn</option></select></label>
     <button type="button" className="ai-primary" disabled={selected.length < 2 || busy} onClick={compare}>So sánh phòng</button>
   </div>;
-  const sidebarPrompts = focusedHotel
+  const suggestedPrompt = focusedBooking
+    ? "Thay đổi lịch trình giúp tôi, tôi muốn dành nhiều thời gian nghỉ dưỡng tại khách sạn hơn."
+    : focusedHotel
+      ? `Phòng tại ${focusedHotel.name} có bao gồm bữa sáng không? Đi 2 người có phù hợp không?`
+      : "Tôi muốn đi nghỉ dưỡng 2 ngày 1 đêm, ngân sách khoảng 3 triệu cho 2 người. Tôi thích biển, không gian yên tĩnh, có thể gợi ý địa điểm không?";
+  const sidebarPrompts = focusedBooking
     ? [
-        `Tìm phòng trống tại ${focusedHotel.name} cho 2 người cuối tuần này`,
-        `Tìm phòng dưới 2 triệu/đêm tại ${focusedHotel.name}`,
-        "So sánh các phòng vừa tìm theo giá",
-        "Chính sách hủy đặt phòng thế nào?",
+        "Thay đổi lịch trình giúp tôi, tôi muốn dành nhiều thời gian nghỉ dưỡng tại khách sạn hơn.",
+        `Đề xuất thêm địa điểm ăn uống phù hợp ngân sách gần ${focusedBooking.hotelName} kèm thời gian di chuyển`,
+        "Chính sách nhận/trả phòng và cần chuẩn bị gì khi check-in?",
+        `Tóm tắt lại toàn bộ thông tin đặt phòng #${focusedBooking.code}`,
       ]
-    : [
-        "Tìm phòng cho 2 người cuối tuần này",
-        "So sánh các phòng vừa tìm theo giá",
-        "Thanh toán VNPay hoạt động thế nào?",
-        ...(staffAccess ? ["Tóm tắt công việc lễ tân hôm nay"] : []),
-        ...(adminAccess ? ["Doanh thu toàn hệ thống tháng này là bao nhiêu?"] : []),
-      ];
+    : focusedHotel
+      ? [
+          `Phòng ở ${focusedHotel.name} có bao gồm bữa sáng không? Đi 2 người có phù hợp không?`,
+          `Tìm phòng trống tại ${focusedHotel.name} cho 2 người cuối tuần này`,
+          `Tìm phòng dưới 3 triệu/đêm tại ${focusedHotel.name}`,
+          "Chính sách hủy đặt phòng thế nào?",
+        ]
+      : [
+          "Tôi muốn đi nghỉ dưỡng 2 ngày 1 đêm, ngân sách khoảng 3 triệu cho 2 người. Tôi thích biển, không gian yên tĩnh, có thể gợi ý địa điểm không?",
+          "Trong 3 khách sạn vừa gợi ý, khách sạn nào đáng tiền nhất? Tôi ưu tiên view đẹp và gần biển.",
+          "Thanh toán VNPay hoạt động thế nào?",
+          ...(staffAccess ? ["Tóm tắt công việc lễ tân hôm nay"] : []),
+          ...(adminAccess ? ["Doanh thu toàn hệ thống tháng này là bao nhiêu?"] : []),
+        ];
   return <section className={"ai-workspace" + (mode === "chat" ? " ai-workspace-chat" : "")}>
     {mode !== "chat" && <header className="ai-heading"><div><p className="ai-eyebrow">LUXHOTEL · TRỢ LÝ CỦA BẠN</p><h1>Trợ lý đặt phòng & vận hành</h1></div>
       <span className={"ai-status ai-status-" + status}><i />{status === "ready" ? "Sẵn sàng hỗ trợ" : status === "structured" ? "Công cụ tra cứu sẵn sàng" : status === "checking" ? "Đang kiểm tra kết nối" : "Chưa kết nối trợ lý"}</span>
     </header>}
-    {focusedHotel && <div className="ai-hotel-focus">
+    {focusedBooking && <div className="ai-hotel-focus">
+      <span>✦ Trợ lý sau đặt phòng cho đơn <strong>#{focusedBooking.code}</strong> · {focusedBooking.hotelName} ({focusedBooking.checkIn} → {focusedBooking.checkOut})</span>
+      <button type="button" disabled={busy} onClick={() => { setFocusedBooking(null); clearContextKey(["booking"]); }}>Thoát chế độ đơn này</button>
+    </div>}
+    {focusedHotel && !focusedBooking && <div className="ai-hotel-focus">
       <span>✦ Đang tư vấn riêng cho: <strong>{focusedHotel.name}</strong></span>
       <button type="button" disabled={busy} onClick={() => clearContextKey(["hotelId", "location"])}>Tìm toàn hệ thống</button>
     </div>}
@@ -233,14 +454,63 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
       <button type="button" key={item.id} aria-pressed={mode === item.id} disabled={busy} onClick={() => chooseMode(item.id)}>{item.label}</button>)}</nav>
     , toolbarHost)}
     {error && <div className="ai-error" role="alert">{error}<button type="button" onClick={() => setError("")} aria-label="Đóng lỗi">×</button></div>}
-    {mode === "chat" && <div className="ai-chat-layout"><div className="ai-chat">
+    {mode === "chat" && <div className="ai-chat-layout">
+      {historyOpen && <aside className="ai-history" aria-label="Lịch sử hội thoại">
+        <div className="ai-history-head">
+          <span>Lịch sử hội thoại</span>
+          <button type="button" className="ai-history-new" disabled={busy} onClick={startNewChat}>+ Mới</button>
+        </div>
+        <div className="ai-history-list">
+          {threads.length === 0 ? (
+            <p className="ai-history-empty">Chưa có cuộc trò chuyện nào được lưu. Khi bạn nhắn tin, lịch sử sẽ tự động hiển thị tại đây.</p>
+          ) : (
+            threads.map(thread => (
+              <div key={thread.id} className={"ai-history-item" + (thread.id === activeThreadId ? " active" : "")}>
+                <button
+                  type="button"
+                  className="ai-history-item-main"
+                  disabled={busy}
+                  onClick={() => openThread(thread)}
+                  title={thread.title}
+                >
+                  <span className="ai-history-item-title">{thread.title}</span>
+                  <span className="ai-history-item-meta">
+                    {thread.scope === "booking" && <span className="ai-history-tag">Sau đặt phòng</span>}
+                    {thread.scope === "hotel" && <span className="ai-history-tag">Khách sạn</span>}
+                    <span>{thread.messages.length} tin</span>
+                    <span>· {formatThreadTime(thread.updatedAt)}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ai-history-del"
+                  disabled={busy}
+                  aria-label={`Xóa cuộc trò chuyện ${thread.title}`}
+                  title="Xóa cuộc trò chuyện"
+                  onClick={() => deleteThread(thread.id)}
+                >
+                  ×
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+        {threads.length > 0 && <div className="ai-history-foot">
+          <span>{threads.length} phiên đã lưu</span>
+          <button type="button" disabled={busy} onClick={clearAllThreads}>Xóa tất cả</button>
+        </div>}
+      </aside>}
+      <div className="ai-chat">
       <div className="ai-chat-top">
         <span>Cuộc trò chuyện</span>
       <div className="ai-chat-top-actions">
+          <button type="button" className="ai-slide-toggle" aria-expanded={historyOpen} onClick={() => setHistoryOpen(prev => !prev)}>
+            {historyOpen ? `Ẩn lịch sử (${threads.length})` : `Lịch sử (${threads.length})`}
+          </button>
           <button type="button" className="ai-slide-toggle" aria-expanded={promptsOpen} onClick={() => setPromptsOpen(prev => !prev)}>
             {promptsOpen ? "Ẩn gợi ý" : "Một vài gợi ý"}
           </button>
-          <button type="button" disabled={busy} onClick={() => { setMessages([]); setContext({}); setFocusedHotel(null); setSelected([]); setResult(null); setError(""); }}>Bắt đầu lại</button>
+          <button type="button" disabled={busy} onClick={startNewChat}>Hội thoại mới</button>
         </div>
       </div>
       {!!activeFilterChips.length && <div className="ai-context-bar" aria-label="Ngữ cảnh đang ghi nhớ">
@@ -258,8 +528,8 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
           <button type="button" key={prompt} disabled={busy} onClick={() => void run("chat", { message: prompt, context }, prompt)}>{prompt}<span aria-hidden="true">↗</span></button>)}
       </div>}
       <div className="ai-messages" role="log" aria-label="Nội dung hội thoại">
-        {!messages.length && <div className="ai-welcome"><span className="ai-symbol" aria-hidden="true">✦</span><h2>{focusedHotel ? `Hỏi bất cứ điều gì về ${focusedHotel.name}` : "Bạn đang tìm điều gì?"}</h2>
-          <p>{focusedHotel ? "Chọn nhanh ngày nhận/trả phòng hoặc đặt câu hỏi về hạng phòng, ngân sách và chính sách hủy." : "Cho tôi biết nơi bạn muốn đến, ngày ở và số khách. Hoặc bắt đầu từ một gợi ý phía trên."}</p></div>}
+        {!messages.length && <div className="ai-welcome"><span className="ai-symbol" aria-hidden="true">✦</span><h2>{focusedBooking ? `Hỗ trợ kỳ nghỉ tại ${focusedBooking.hotelName}` : focusedHotel ? `Hỏi bất cứ điều gì về ${focusedHotel.name}` : "Bạn đang tìm điều gì?"}</h2>
+          <p>{focusedBooking ? `Đơn #${focusedBooking.code} (${focusedBooking.roomTypeName}, ${focusedBooking.checkIn} → ${focusedBooking.checkOut}, ${focusedBooking.guestCount} khách). Bấm một gợi ý phía trên hoặc hỏi mình về lịch trình, ăn uống và nhận/trả phòng.` : focusedHotel ? "Chọn nhanh câu hỏi về bữa sáng, sức chứa, ngân sách hoặc kiểm tra phòng trống." : "Cho tôi biết nơi bạn muốn đến, gu nghỉ dưỡng, ngân sách hoặc bấm Tab để điền nhanh câu hỏi gợi ý."}</p></div>}
         {messages.map((item, index) => <div className={"ai-message ai-message-" + item.role} key={index}>
           {item.result ? <AssistantResult
             result={item.result}
@@ -277,18 +547,37 @@ function Workspace({ user, initialHotelId, initialHotelName }: {
         {comparisonTools}
         <form className="ai-composer" onSubmit={sendChat}><label className="sr-only" htmlFor="ai-message">Tin nhắn cho trợ lý</label>
           <textarea id="ai-message" rows={2} value={message} maxLength={2000} disabled={busy} onChange={event => setMessage(event.target.value)}
-            placeholder="Ví dụ: Tìm phòng Đà Nẵng cho 2 người, ngày 20–22/12/2026, dưới 1 triệu/đêm"
-            onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+            placeholder={`Ví dụ: ${suggestedPrompt} (Nhấn Tab để điền)`}
+            onKeyDown={event => {
+              if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !message.trim()) {
+                event.preventDefault();
+                setMessage(suggestedPrompt);
+                return;
+              }
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }} />
           <button className="ai-primary" disabled={busy || !message.trim()}>{busy ? "Đang xử lý…" : "Gửi câu hỏi"}<span aria-hidden="true">↗</span></button>
         </form>
-        <p className="ai-footnote">Dữ liệu được kiểm tra từ hệ thống. Việc đặt, hủy và thanh toán cần xác nhận trong ứng dụng.</p>
+        <p className="ai-footnote">Nhấn <kbd className="rounded border border-gray-300 bg-gray-100 px-1.5 py-0.5 text-[11px] font-semibold text-gray-700">Tab</kbd> để điền nhanh gợi ý · Dữ liệu được kiểm tra từ hệ thống. Việc đặt, hủy và thanh toán cần xác nhận trong ứng dụng.</p>
       </div>
     </div></div>}
     {mode === "search" && <div className="ai-panel"><h2>Một vài thông tin cho chuyến đi</h2>
       <form onSubmit={submitSearch} className="ai-form-grid">
         <label className="ai-wide">Địa điểm hoặc tên khách sạn<input required value={form.location} maxLength={120} placeholder="Đà Nẵng, Hà Nội…" onChange={event => setForm({ ...form, location: event.target.value })} /></label>
-        <label>Ngày nhận phòng<input required type="date" min={today()} value={form.checkIn} onChange={event => setForm({ ...form, checkIn: event.target.value })} /></label>
-        <label>Ngày trả phòng<input required type="date" min={form.checkIn || today()} value={form.checkOut} onChange={event => setForm({ ...form, checkOut: event.target.value })} /></label>
+        <label>Ngày nhận phòng<input required type="date" min={today()} value={form.checkIn} onChange={event => {
+          const nextIn = event.target.value;
+          setForm(prev => ({
+            ...prev,
+            checkIn: nextIn,
+            checkOut: isValidIsoDate(nextIn) && (!isValidIsoDate(prev.checkOut) || nextIn >= prev.checkOut)
+              ? addHotelDays(nextIn, 1)
+              : prev.checkOut,
+          }));
+        }} /></label>
+        <label>Ngày trả phòng<input required type="date" min={isValidIsoDate(form.checkIn) ? addHotelDays(form.checkIn, 1) : addHotelDays(today(), 1)} value={form.checkOut} onChange={event => setForm({ ...form, checkOut: event.target.value })} /></label>
         <label>Số khách mỗi phòng<input required type="number" min={1} max={30} value={form.guests} onChange={event => setForm({ ...form, guests: event.target.value })} /></label>
         <label>Số phòng<input required type="number" min={1} max={10} value={form.rooms} onChange={event => setForm({ ...form, rooms: event.target.value })} /></label>
         <label>Ngân sách/phòng/đêm (VND)<input type="number" min={0} step={1} value={form.maxPricePerNight} placeholder="Không giới hạn" onChange={event => setForm({ ...form, maxPricePerNight: event.target.value })} /></label>

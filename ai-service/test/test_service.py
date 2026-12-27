@@ -165,6 +165,87 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(report["comparison"], None)
         self.assertEqual(report["metrics"][0]["value"], "30.00%")
 
+    def test_recommend_and_soft_unsupported_are_flexible(self):
+        service, _hotel = assistant(extractor=lambda *_: make_intent(
+            intent="recommend",
+            filters={
+                "location": None, "hotelId": None, "checkIn": None, "checkOut": None,
+                "guests": 2, "rooms": 1, "maxPricePerNight": 3000000, "maxTotalPrice": 3000000,
+            },
+            nights=1,
+            reply="Với nhu cầu đi biển yên tĩnh 2 ngày 1 đêm khoảng 3 triệu cho 2 người, Đà Nẵng là lựa chọn rất hợp lý.",
+        ))
+        result = service.chat({
+            "message": "Tôi muốn đi nghỉ dưỡng 2 ngày 1 đêm, ngân sách khoảng 3 triệu cho 2 người. Tôi thích biển, không gian yên tĩnh, có thể gợi ý địa điểm không"
+        })
+        self.assertEqual(result["kind"], "clarification")
+        self.assertIn("Đà Nẵng", result["answer"])
+        self.assertTrue(len(result["alternatives"]) >= 1)
+        self.assertEqual(result["alternatives"][0]["type"], "recommendation")
+        self.assertEqual(result["alternatives"][0]["suggestedFilters"]["hotelId"], 1)
+
+        # Even if LLM tags proximity as unsupported, search should still run with a soft disclaimer
+        service2, _hotel2 = assistant(extractor=lambda *_: make_intent(unsupported=["proximity"]))
+        res2 = service2.chat({"message": "Tìm phòng gần biển Đà Nẵng"})
+        self.assertEqual(res2["kind"], "results")
+        self.assertTrue(len(res2["rooms"]) >= 1)
+        self.assertIn("Lưu ý nhỏ", res2["answer"])
+
+    def test_hotel_qa_compare_and_post_booking_concierge(self):
+        # Step 4: compare auto-uses context.choices and includes LLM advice + rating/cancellation rows
+        comp_service, _ = assistant(extractor=lambda *_: make_intent(
+            intent="compare",
+            comparison={"roomTypeIds": [], "preference": "price"},
+            reply="Deluxe đáng tiền hơn cho cặp đôi 2 người, còn Suite hợp nếu muốn không gian rộng.",
+        ))
+        compared = comp_service.chat({
+            "message": "Trong 2 phòng này cái nào đáng tiền nhất?",
+            "context": {
+                **FILTERS,
+                "choices": [
+                    {"roomTypeId": 11, "name": "Deluxe", "hotelName": "LuxHotel Đà Nẵng"},
+                    {"roomTypeId": 12, "name": "Suite", "hotelName": "LuxHotel Đà Nẵng"},
+                ],
+            },
+        })
+        self.assertEqual(compared["kind"], "comparison")
+        self.assertIn("Deluxe đáng tiền hơn", compared["answer"])
+        row_labels = [row[0] for row in compared["table"]["rows"]]
+        self.assertIn("Đánh giá", row_labels)
+        self.assertIn("Chính sách hủy", row_labels)
+
+        # Step 5: hotel_qa answers room suitability & breakfast using real hotel room types
+        qa_service, _ = assistant(extractor=lambda *_: make_intent(
+            intent="hotel_qa",
+            filters={**FILTERS, "hotelId": 1},
+            reply="Phòng Deluxe chứa tối đa 3 khách nên rất phù hợp cho 2 người.",
+        ))
+        qa = qa_service.chat({
+            "message": "Phòng này có bao gồm bữa sáng không? Đi 2 người có phù hợp không?",
+            "context": {"hotelId": 1, "location": "LuxHotel Đà Nẵng"},
+        })
+        self.assertIn("Phòng Deluxe", qa["answer"])
+        self.assertTrue(len(qa["table"]["rows"]) >= 1)
+
+        # Step 7: post_booking reads booking context and returns summary metrics + itinerary
+        pb_service, _ = assistant(extractor=lambda *_: make_intent(
+            intent="post_booking",
+            reply="Lịch trình 2 ngày 1 đêm Đà Nẵng: Ngày 1 tắm biển Mỹ Khê, tối ăn hải sản; Ngày 2 ngắm bình minh và check-out trước 12:00.",
+        ))
+        pb = pb_service.chat({
+            "message": "Tóm tắt đặt phòng và gợi ý lịch trình du lịch giúp mình",
+            "context": {
+                "booking": {
+                    "id": 99, "code": "LUX-99", "hotelName": "LuxHotel Đà Nẵng",
+                    "roomTypeName": "Deluxe", "checkIn": "2030-02-01", "checkOut": "2030-02-02",
+                    "guestCount": 2, "status": "CONFIRMED", "totalPrice": 800000,
+                },
+            },
+        })
+        self.assertIn("Lịch trình 2 ngày 1 đêm", pb["answer"])
+        self.assertEqual(pb["metrics"][0]["value"], "LUX-99")
+        self.assertEqual(pb["state"]["booking"]["code"], "LUX-99")
+
     def test_faq_is_curated_and_chat_rejects_bad_model_contract(self):
         service, _hotel = assistant(extractor=lambda *_: make_intent(intent="faq", topic="cancellation"))
         self.assertIn("không xác nhận quyền hoàn tiền", service.chat({"message": "hủy?"})["answer"])

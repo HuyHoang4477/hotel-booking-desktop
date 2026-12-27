@@ -7,48 +7,93 @@ import type { HotelResponse } from "@/lib/api/types";
 
 export function useStaffHotel() {
     const { user, loading: sessionLoading } = useAuth();
-    const isAdmin = user?.role === "ROLE_ADMIN";
+    const userId = user?.userId ?? null;
+    const role = user?.role ?? null;
+    const assignedHotelId = user?.assignedHotelId ?? undefined;
+    const isAdmin = role === "ROLE_ADMIN";
+
     const [hotels, setHotels] = useState<HotelResponse[]>([]);
-    const [selectedHotelId, setSelectedHotelId] = useState<number | undefined>(user?.assignedHotelId ?? undefined);
-    const [loadingHotels, setLoadingHotels] = useState(false);
+    const [selectedHotelId, setSelectedHotelId] = useState<number | undefined>(assignedHotelId);
+    const [loadedForUser, setLoadedForUser] = useState<number | null>(null);
+    const [hotelError, setHotelError] = useState("");
 
     useEffect(() => {
-        if (!user) return;
+        if (!userId || !role) {
+            setHotels([]);
+            setSelectedHotelId(undefined);
+            setLoadedForUser(null);
+            setHotelError("");
+            return;
+        }
+
         let active = true;
+        setHotelError("");
+
         if (!isAdmin) {
-            const assignedId = user.assignedHotelId ?? undefined;
-            setSelectedHotelId(assignedId);
-            if (!assignedId) {
+            setSelectedHotelId(assignedHotelId);
+            if (!assignedHotelId) {
                 setHotels([]);
+                setLoadedForUser(userId);
                 return;
             }
-            hotelApi.get(assignedId)
-                .then((h) => { if (active) setHotels([h]); })
-                .catch(() => { if (active) setHotels([]); });
-            return () => { active = false; };
+            hotelApi
+                .get(assignedHotelId)
+                .then((h) => {
+                    if (active) setHotels([h]);
+                })
+                .catch((err) => {
+                    if (active) {
+                        setHotels([]);
+                        setHotelError(err instanceof Error ? err.message : "Không tải được thông tin khách sạn.");
+                    }
+                })
+                .finally(() => {
+                    if (active) setLoadedForUser(userId);
+                });
+            return () => {
+                active = false;
+            };
         }
-        setLoadingHotels(true);
-        hotelApi.list()
+
+        hotelApi
+            .list()
             .then((list) => {
                 if (!active) return;
                 const activeHotels = list.filter((h) => h.active);
                 setHotels(activeHotels);
-                setSelectedHotelId((prev) => prev ?? user.assignedHotelId ?? activeHotels[0]?.id);
+                setSelectedHotelId((prev) => {
+                    if (prev && activeHotels.some((h) => h.id === prev)) return prev;
+                    if (assignedHotelId && activeHotels.some((h) => h.id === assignedHotelId)) return assignedHotelId;
+                    return activeHotels[0]?.id;
+                });
             })
-            .catch(() => {})
-            .finally(() => { if (active) setLoadingHotels(false); });
-        return () => { active = false; };
-    }, [user, isAdmin]);
+            .catch((err) => {
+                if (active) {
+                    setHotels([]);
+                    setSelectedHotelId(undefined);
+                    setHotelError(err instanceof Error ? err.message : "Không tải được danh sách khách sạn.");
+                }
+            })
+            .finally(() => {
+                if (active) setLoadedForUser(userId);
+            });
 
-    const hotelId = isAdmin ? selectedHotelId : (user?.assignedHotelId ?? undefined);
+        return () => {
+            active = false;
+        };
+    }, [userId, role, assignedHotelId, isAdmin]);
+
+    const hotelId = isAdmin ? selectedHotelId : assignedHotelId;
+    const ready = !sessionLoading && (!userId || loadedForUser === userId);
 
     return {
         user,
         isAdmin,
         hotelId,
         hotels,
+        hotelError,
         setSelectedHotelId,
-        ready: !sessionLoading && (!isAdmin || !loadingHotels),
+        ready,
     };
 }
 
@@ -79,7 +124,13 @@ export function StaffHotelPicker({
             </span>
         );
     }
-    if (hotels.length === 0) return null;
+    if (hotels.length === 0) {
+        return (
+            <span className="inline-flex items-center rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-xs text-gray-500">
+                Chưa có khách sạn hoạt động
+            </span>
+        );
+    }
     return (
         <label className="flex items-center gap-2 text-xs text-gray-600">
             <span className="whitespace-nowrap font-medium">Khách sạn:</span>
@@ -89,7 +140,9 @@ export function StaffHotelPicker({
                 onChange={(e) => onChange(Number(e.target.value) || undefined)}
             >
                 {hotels.map((h) => (
-                    <option key={h.id} value={h.id}>{h.name}</option>
+                    <option key={h.id} value={h.id}>
+                        {h.name}
+                    </option>
                 ))}
             </select>
         </label>
